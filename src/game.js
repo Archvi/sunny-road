@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=49';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -16,7 +16,7 @@ import {
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
 import { buildWorld, THEMES } from './worldBuilder.js?v=46';
-import { createAudio } from './audio.js?v=46';
+import { createAudio } from './audio.js?v=49';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -1476,8 +1476,8 @@ if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); con
 const qaEnc = params.get('encounter');
 if (qaEnc && sim.roadEncounters) {
   let targetS = null;
-  if (qaEnc === 'ducks' && sim.roadEncounters.ducks[0]) targetS = Math.max(0, sim.roadEncounters.ducks[0].s - 10);
-  if (qaEnc === 'light' && sim.roadEncounters.lights[0]) targetS = Math.max(0, sim.roadEncounters.lights[0].s - 12);
+  if (qaEnc === 'ducks' && sim.roadEncounters.ducks[0]) targetS = Math.max(0, sim.roadEncounters.ducks[0].s - 28);
+  if (qaEnc === 'light' && sim.roadEncounters.lights[0]) targetS = Math.max(0, sim.roadEncounters.lights[0].s - 28);
   if (qaEnc === 'boost' && sim.roadEncounters.boostPads?.[0]) targetS = Math.max(0, sim.roadEncounters.boostPads[0].s - 10);
   if (qaEnc === 'puddle' && sim.roadEncounters.puddles?.[0]) targetS = Math.max(0, sim.roadEncounters.puddles[0].s - 10);
   if (qaEnc === 'ramp' && sim.roadEncounters.ramps?.[0]) targetS = Math.max(0, sim.roadEncounters.ramps[0].s - 12);
@@ -2287,11 +2287,11 @@ function animate(now) {
     } else {
       worldCockpitPos.set(sim.player.x, 1.15, sim.player.z);
     }
-    // Lift slightly above wheel rim & back 0.22m so steering wheel sits in lower third with clear road view
-    worldCockpitPos.y += 0.28;
-    worldCockpitPos.x -= fx * 0.22;
-    worldCockpitPos.z -= fz * 0.22;
-    worldForward.set(fx, -0.09, fz).normalize();
+    // Sit cleanly forward of the convertible windshield header bar on the hood/dash line with an unobstructed road view
+    worldCockpitPos.y += 0.16;
+    worldCockpitPos.x += fx * 0.42;
+    worldCockpitPos.z += fz * 0.42;
+    worldForward.set(fx, -0.03, fz).normalize();
     camera.position.copy(worldCockpitPos);
     camera.lookAt(
       worldCockpitPos.x + worldForward.x * 18,

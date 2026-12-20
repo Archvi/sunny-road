@@ -356,11 +356,11 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
           d.quackBoost = true;
           emit({ type: 'ducks_honk_boost', id: d.id });
         }
-        const duckRate = (ahead > 10.0 && p.speed > 1.5) ? 0.05 : (d.quackBoost ? 0.30 : 0.16);
+        const duckRate = (ahead > 12.5) ? 0.035 : (d.quackBoost ? 0.30 : 0.16);
         d.progress = Math.min(1, d.progress + dt * duckRate);
         if (d.progress < 0.92 && ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
-          const distToStop = Math.max(0, ahead - 6.0);
+          const distToStop = Math.max(0, ahead - (state.guideEnabled ? 10.0 : 6.0));
           const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
           if (p.speed > cap) p.speed = Math.min(cap, Math.max(0, p.speed - 24.0 * dt));
         }
@@ -379,14 +379,15 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     // 5. Friendly Traffic Light (s=180m): red at 34m, only counts down 3.1s once car arrives at stop line (ahead <= 10m or speed < 1.5)
     for (const lt of (enc.lights || [])) {
       const ahead = forwardTrackDist(closest.s, lt.s, L);
-      if (lt.armed && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
+      const gAheadL = state.guideEnabled ? forwardTrackDist(g.trackS, lt.s, L) : 999;
+      if (lt.armed && ((ahead >= 4.0 && ahead <= 38.0 && p.speed > 0.5) || (gAheadL >= 5.2 && gAheadL <= 24.0 && (p.speed > 0.5 || g.speed > 0.5)))) {
         lt.armed = false;
         lt.color = 'red';
         lt.timer = 3.1;
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {
-        const atStopLine = ahead >= 0 && (ahead <= 10.0 || p.speed < 1.5);
+        const atStopLine = ahead >= 0 && ahead <= 14.5 && (ahead <= 12.5 || p.speed < 1.5);
         if (atStopLine) {
           lt.timer -= dt * (brake > 0.1 ? 1.25 : 1.0);
         }
@@ -544,9 +545,48 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     } else {
       targetGuideSpeed = Math.max(0, p.speed + (cfg.guideLeadTarget - leadDist) * 0.5);
     }
+    // Leading Guide Car also obeys Red/Yellow Traffic Lights and Crossing Ducklings!
+    let guideYielding = false;
+    let guideStopS = null;
+    const gEnc = state.roadEncounters;
+    const gFwd = (a, b) => ((b - a) % track.totalLength + track.totalLength) % track.totalLength;
+    if (gEnc) {
+      for (const lt of gEnc.lights) {
+        const gAhead = gFwd(g.trackS, lt.s);
+        if ((lt.color === 'red' || lt.color === 'yellow') && gAhead >= 0.0 && gAhead <= 28.0) {
+          const stopOffset = 5.2;
+          const distToStop = Math.max(0, gAhead - stopOffset);
+          const cap = distToStop <= 0.25 ? 0 : Math.sqrt(2 * 12.0 * distToStop);
+          targetGuideSpeed = Math.min(targetGuideSpeed, cap);
+          guideYielding = true;
+          guideStopS = track.wrapS(lt.s - stopOffset);
+        }
+      }
+      for (const d of gEnc.ducks) {
+        const gAhead = gFwd(g.trackS, d.s);
+        if (d.phase === 'crossing' && d.progress < 0.92 && gAhead >= 0.0 && gAhead <= 28.0) {
+          const stopOffset = 5.8;
+          const distToStop = Math.max(0, gAhead - stopOffset);
+          const cap = distToStop <= 0.25 ? 0 : Math.sqrt(2 * 12.0 * distToStop);
+          targetGuideSpeed = Math.min(targetGuideSpeed, cap);
+          guideYielding = true;
+          guideStopS = track.wrapS(d.s - stopOffset);
+        }
+      }
+    }
+    g.yielding = guideYielding;
     targetGuideSpeed = clamp(targetGuideSpeed, 0, cfg.maxSpeed * 1.15);
-    g.speed += (targetGuideSpeed - g.speed) * (1 - Math.exp(-5.0 * dt));
+    if (guideYielding && g.speed > targetGuideSpeed) {
+      g.speed = Math.max(targetGuideSpeed, g.speed - 28.0 * dt);
+    } else {
+      g.speed += (targetGuideSpeed - g.speed) * (1 - Math.exp(-5.0 * dt));
+    }
+    if (guideYielding && targetGuideSpeed === 0 && g.speed < 0.25) g.speed = 0;
     g.trackS = track.wrapS(g.trackS + g.speed * dt);
+    if (guideStopS !== null) {
+      const past = gFwd(guideStopS, g.trackS);
+      if (past < 4.0) { g.trackS = guideStopS; g.speed = 0; }
+    }
   } else {
     g.speed = 0;
   }

@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_sport_low.mp3',
-  engineHigh: 'engine_sport_high.mp3',
+  engineLow:  'engine_idle.mp3?v=49',
+  engineHigh: 'engine_loop.mp3?v=49',
   horn:    'horn.mp3',
-  brake:   'brake.mp3',
+  brake:   'brake.mp3?v=49',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -220,8 +220,11 @@ export function createAudio() {
       sportLowGain = ctx.createGain();
       sportLowGain.gain.value = 0.0;
       sportLowSrc = ctx.createBufferSource();
-      sportLowSrc.buffer = buffers.get('engineLow');
+      const lowBuf = buffers.get('engineLow');
+      sportLowSrc.buffer = lowBuf;
       sportLowSrc.loop = true;
+      sportLowSrc.loopStart = 0.04;
+      sportLowSrc.loopEnd = Math.max(0.2, lowBuf.duration - 0.04);
       sportLowSrc.playbackRate.value = 0.90;
       sportLowSrc.connect(sportLowFilter).connect(sportLowGain).connect(masterGain);
       sportLowSrc.start();
@@ -230,8 +233,11 @@ export function createAudio() {
       sportHighGain = ctx.createGain();
       sportHighGain.gain.value = 0.0;
       sportHighSrc = ctx.createBufferSource();
-      sportHighSrc.buffer = buffers.get('engineHigh');
+      const highBuf = buffers.get('engineHigh');
+      sportHighSrc.buffer = highBuf;
       sportHighSrc.loop = true;
+      sportHighSrc.loopStart = 0.04;
+      sportHighSrc.loopEnd = Math.max(0.2, highBuf.duration - 0.04);
       sportHighSrc.playbackRate.value = 0.78;
       sportHighSrc.connect(sportHighGain).connect(masterGain);
       sportHighSrc.start();

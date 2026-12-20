@@ -319,12 +319,12 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
 
-    // 4. Duckling Crossing (s=390m): triggerLead=34m, stopBuffer=6.0m, duckWait=4.0s (honk speeds up)
+    // 4. Duckling Crossing (s=390m): triggerLead=24m, stopBuffer=6.0m, slow waddle so car genuinely stops & watches (~6.5s, honk speeds up)
     for (const d of (enc.ducks || [])) {
       const ahead = forwardTrackDist(closest.s, d.s, L);
-      if (d.phase === 'idle' && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
+      if (d.phase === 'idle' && ahead >= 4.0 && ahead <= 26.0 && p.speed > 0.5) {
         d.phase = 'crossing';
-        d.progress = 0.18;
+        d.progress = 0.08;
         d.quackBoost = false;
         emit({ type: 'ducks_crossing', id: d.id });
       }
@@ -333,12 +333,12 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
           d.quackBoost = true;
           emit({ type: 'ducks_honk_boost', id: d.id });
         }
-        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.42 : 0.25));
-        if (d.progress < 0.88 && ahead >= 1.0 && ahead <= 24.0) {
+        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.24 : 0.13));
+        if (d.progress < 0.90 && ahead >= 0.5 && ahead <= 26.0) {
           yieldActive = true;
           const distToStop = Math.max(0, ahead - 6.0);
-          const cap = Math.sqrt(2 * 10.0 * distToStop);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 10.5 * dt);
+          const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 24.0 * dt);
         }
         if (d.progress >= 1) {
           d.phase = 'cleared';
@@ -352,24 +352,26 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
 
-    // 5. Friendly Traffic Light (s=180m): triggerLead=34m, stopBuffer=6.0m, lightWait=3.5s
+    // 5. Friendly Traffic Light (s=180m): stays RED until car actually stops at the line, then holds 2.4s -> yellow -> green
     for (const lt of (enc.lights || [])) {
       const ahead = forwardTrackDist(closest.s, lt.s, L);
-      if (lt.armed && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
+      if (lt.armed && ahead >= 4.0 && ahead <= 28.0 && p.speed > 0.5) {
         lt.armed = false;
         lt.color = 'red';
-        lt.timer = 3.5;
+        lt.timer = 2.4;
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {
-        const stoppedOrBraking = brake > 0.1 || p.speed < 1.5;
-        lt.timer -= dt * (stoppedOrBraking ? 1.35 : 1.0);
+        const atStopLine = ahead >= 0 && ahead <= 11.0 && p.speed < 1.2;
+        if (atStopLine) {
+          lt.timer -= dt * (brake > 0.1 ? 1.25 : 1.0);
+        }
         if (lt.color === 'red' && lt.timer <= 0.55) lt.color = 'yellow';
-        if (ahead >= 1.0 && ahead <= 24.0) {
+        if (ahead >= 0.5 && ahead <= 26.0) {
           yieldActive = true;
           const distToStop = Math.max(0, ahead - 6.0);
-          const cap = Math.sqrt(2 * 10.0 * distToStop);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 10.5 * dt);
+          const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 24.0 * dt);
         }
         if (lt.timer <= 0) {
           lt.color = 'green';

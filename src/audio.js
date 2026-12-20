@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=49',
-  engineHigh: 'engine_loop.mp3?v=49',
+  engineLow:  'engine_idle.mp3?v=50',
+  engineHigh: 'engine_loop.mp3?v=50',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=49',
+  brake:   'brake.mp3?v=50',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -38,7 +38,19 @@ export function createAudio() {
   let brakePadSrc = null, brakePadFilter = null, brakePadGain = null;
   let brakeSquealSrc = null, brakeSquealFilter = null, brakeSquealGain = null;
   let wasBrakingHard = false;
-  const GEAR_BOUNDS = [0, 2.6, 5.1, 7.6, 10.1, 12.6, 15.0, 17.2, 20.0];
+  const GEAR_TABLES = {
+    4: [0, 4.2, 8.4, 13.5, 20.0],
+    5: [0, 3.2, 6.2, 9.5, 13.5, 20.0],
+    6: [0, 2.8, 5.4, 8.2, 11.4, 15.4, 20.0],
+    8: [0, 2.6, 5.1, 7.6, 10.1, 12.6, 15.0, 17.2, 20.0],
+  };
+  const ENGINE_TUNING_DEFAULTS = { engineGain: 1.0, highRateMin: 0.65, highRateMax: 1.55, shiftCutMs: 130, popGain: 0.22, gearCount: 5 };
+  const ENGINE_TUNING_RANGES = { engineGain: [0.2, 2.0], highRateMin: [0.4, 1.0], highRateMax: [1.0, 2.4], shiftCutMs: [0, 250], popGain: [0, 0.6] };
+  const engineTuning = { ...ENGINE_TUNING_DEFAULTS };
+  let GEAR_BOUNDS = GEAR_TABLES[engineTuning.gearCount];
+  let lastHighRate = engineTuning.highRateMin;
+  let lastSpeed = 0;
+  let launchTestStart = -1;
   let currentGear = 1;
   let smoothedRpm = 950;
   let shiftDipUntil = 0;
@@ -331,19 +343,30 @@ export function createAudio() {
     const f = ctx.createBiquadFilter();
     const g = ctx.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(145 + gear * 8, now);
-    o.frequency.exponentialRampToValueAtTime(68, now + 0.05);
+    o.frequency.setValueAtTime(165 + gear * 12, now);
+    o.frequency.exponentialRampToValueAtTime(72, now + 0.075);
     f.type = 'lowpass';
-    f.frequency.value = 340;
-    g.gain.setValueAtTime(0.075, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    f.frequency.value = 520;
+    g.gain.setValueAtTime(Math.max(0.0001, engineTuning.popGain), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     o.connect(f).connect(g).connect(masterGain);
     o.start(now);
-    o.stop(now + 0.06);
+    o.stop(now + 0.085);
   }
 
   function updateDriving(speed, offroad, throttle = 0, brake = 0, steer = 0, jumpY = 0, paused = false) {
     if (!ctx) return;
+    // Debug launch test: simulated 0 -> 18 m/s sweep and back to idle over 5 s
+    if (launchTestStart >= 0) {
+      const t = ctx.currentTime - launchTestStart;
+      if (t >= 5) launchTestStart = -1;
+      else {
+        speed = t < 3.2 ? 18 * (t / 3.2) : 18 * (1 - (t - 3.2) / 1.8);
+        throttle = t < 3.2 ? 1 : 0;
+        brake = t < 3.2 ? 0 : 0.6;
+        paused = false;
+      }
+    }
     if ((!sportLowSrc && buffers.has('engineLow')) || (!sportHighSrc && buffers.has('engineHigh'))) startEngineLoop();
     if (!tireRollSrc) startSynthEngineAndTires();
 
@@ -364,12 +387,16 @@ export function createAudio() {
 
     // Porsche 8-speed PDK transmission: smooth rev sweep per gear (950 RPM idle -> 3,100..8,200 RPM)
     let nextGear = currentGear;
-    while (nextGear < 8 && absSpeed > GEAR_BOUNDS[nextGear] + 0.22) nextGear++;
+    let upshifted = false;
+    const gearCount = engineTuning.gearCount;
+    if (currentGear > gearCount) currentGear = gearCount;
+    while (nextGear < gearCount && absSpeed > GEAR_BOUNDS[nextGear] + 0.22) nextGear++;
     while (nextGear > 1 && absSpeed < GEAR_BOUNDS[nextGear - 1] - 0.45) nextGear--;
     if (nextGear !== currentGear) {
       if (nextGear > currentGear && !paused && absSpeed > 1.8) {
-        shiftDipUntil = now + 0.042;
+        shiftDipUntil = now + engineTuning.shiftCutMs / 1000;
         playGearShiftPop(nextGear);
+        upshifted = true;
       } else if (nextGear < currentGear && !paused && absSpeed > 2.0) {
         downshiftBlipUntil = now + 0.085;
       }
@@ -379,13 +406,17 @@ export function createAudio() {
     const gMax = GEAR_BOUNDS[currentGear];
     const inGearFrac = Math.max(0, Math.min(1, (absSpeed - gMin) / Math.max(0.5, gMax - gMin)));
     const blipRpm = now < downshiftBlipUntil ? 950 : 0;
-    const shiftCut = now < shiftDipUntil ? 0.45 : 1.0;
+    const shifting = now < shiftDipUntil;
+    const shiftCut = shifting ? 0.14 : 1.0;
+    const gainTau = shifting ? 0.015 : 0.045;
 
     const targetRpm = absSpeed < 0.25
       ? (950 + thr * 1450 + revBoost * 2400)
       : (2950 + (currentGear - 1) * 140 + inGearFrac * 4750 + thr * 420 + revBoost * 1600 + blipRpm - brk * 350);
     // Smooth mechanical flywheel inertia
     smoothedRpm += (Math.max(900, Math.min(8600, targetRpm)) - smoothedRpm) * 0.22;
+    // Instant sawtooth RPM drop on upshift (no slow lerp)
+    if (upshifted) smoothedRpm = 3100 + (currentGear - 1) * 180;
     const fCrank = smoothedRpm / 60; // Hz (15.8 Hz idle -> 140 Hz redline)
     const rpmNorm = Math.max(0, Math.min(1, (smoothedRpm - 950) / 7250));
     const highRevBloom = Math.max(0, (rpmNorm - 0.38) / 0.62); // GT3 upper howl kicks in above ~4,000 RPM
@@ -396,18 +427,20 @@ export function createAudio() {
       const lowMix = 1.0 - highRevBloom * 0.42;
       const lowGain = (muted || paused)
         ? 0.0
-        : (0.14 + rpmNorm * 0.24 + thr * 0.09 + revBoost * 0.14) * lowMix * shiftCut;
+        : (0.14 + rpmNorm * 0.24 + thr * 0.09 + revBoost * 0.14) * lowMix * shiftCut * engineTuning.engineGain;
       sportLowSrc.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(2.15, lowRate)), now, 0.045);
       sportLowFilter.frequency.setTargetAtTime(1600 + rpmNorm * 3600 + thr * 800, now, 0.06);
-      sportLowGain.gain.setTargetAtTime(lowGain, now, 0.045);
+      sportLowGain.gain.setTargetAtTime(lowGain, now, gainTau);
     }
     if (sportHighSrc && sportHighGain) {
-      const highRate = 0.74 + rpmNorm * 0.56;
+      const highRate = engineTuning.highRateMin + rpmNorm * (engineTuning.highRateMax - engineTuning.highRateMin);
+      lastHighRate = highRate;
+      lastSpeed = absSpeed;
       const highGain = (muted || paused)
         ? 0.0
-        : (highRevBloom * (0.18 + thr * 0.10 + revBoost * 0.14)) * shiftCut;
-      sportHighSrc.playbackRate.setTargetAtTime(Math.max(0.68, Math.min(1.42, highRate)), now, 0.045);
-      sportHighGain.gain.setTargetAtTime(highGain, now, 0.05);
+        : (highRevBloom * (0.18 + thr * 0.10 + revBoost * 0.14)) * shiftCut * engineTuning.engineGain;
+      sportHighSrc.playbackRate.setTargetAtTime(Math.max(0.60, Math.min(1.60, highRate)), now, 0.02);
+      sportHighGain.gain.setTargetAtTime(highGain, now, shifting ? 0.015 : 0.05);
     }
 
     // 2. Tactile brake sound (continuous pad friction + light sporty squeal while braking & moving)
@@ -632,6 +665,37 @@ export function createAudio() {
     isMuted() { return muted; },
     setVoiceEnabled() {},
     // Debug snapshot for live verification
+    getEngineTuning() { return { ...engineTuning }; },
+    setEngineTuning(patch = {}) {
+      for (const [k, v] of Object.entries(patch)) {
+        if (!(k in engineTuning) || !Number.isFinite(Number(v))) continue;
+        if (k === 'gearCount') {
+          if (GEAR_TABLES[Number(v)]) engineTuning.gearCount = Number(v);
+          continue;
+        }
+        const [lo, hi] = ENGINE_TUNING_RANGES[k];
+        engineTuning[k] = Math.max(lo, Math.min(hi, Number(v)));
+      }
+      GEAR_BOUNDS = GEAR_TABLES[engineTuning.gearCount];
+      if (currentGear > engineTuning.gearCount) currentGear = engineTuning.gearCount;
+      return { ...engineTuning };
+    },
+    resetEngineTuning() { return this.setEngineTuning(ENGINE_TUNING_DEFAULTS); },
+    getEngineTelemetry() {
+      return {
+        gear: currentGear,
+        rpm: Math.round(smoothedRpm),
+        speed: Number(lastSpeed.toFixed(2)),
+        highRate: Number(lastHighRate.toFixed(2)),
+        idleLoaded: buffers.has('engineLow'),
+        highLoaded: buffers.has('engineHigh'),
+        launchTest: launchTestStart >= 0,
+      };
+    },
+    triggerLaunchTest() {
+      unlock();
+      if (ctx) launchTestStart = ctx.currentTime;
+    },
     _debugState() {
       return {
         state: ctx?.state || 'none',

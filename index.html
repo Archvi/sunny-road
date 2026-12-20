@@ -1085,6 +1085,15 @@
       <button id="btn-dbg-copy" class="dbg-btn">📋 Copy JSON</button>
       <button id="btn-dbg-reset" class="dbg-btn sec">↺ Reset</button>
     </div>
+    <div id="engine-tuner" style="display:flex;flex-direction:column;gap:7px;border-top:1px solid rgba(255,255,255,0.18);padding-top:8px;margin-top:2px;">
+      <div class="dbg-head" style="font-size:13px;"><span>🔊 Engine Sound Tuner</span></div>
+      <div id="eng-readout" style="background:rgba(255,255,255,0.08);border-radius:10px;padding:6px 9px;font-family:ui-monospace,monospace;font-size:12px;color:#FFD93D;font-weight:700;">Gear 1 · 950 RPM · 0.65x</div>
+      <div class="dbg-actions" style="margin-top:0;">
+        <button id="btn-eng-launch" class="dbg-btn">▶ Test 1→5 Launch</button>
+        <button id="btn-eng-reset" class="dbg-btn sec">↺ Reset</button>
+      </div>
+      <div id="eng-sliders" style="display:flex;flex-direction:column;gap:7px;"></div>
+    </div>
   </section>
 
   <div id="turn-banner">
@@ -1383,6 +1392,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=49"></script>
+  <script type="module" src="src/game.js?v=50"></script>
 </body>
 </html>

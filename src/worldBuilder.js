@@ -417,7 +417,9 @@ export function buildWorld(scene, track, simState) {
     };
     const makeProp = builders[themeId] || buildCountrysideProp;
     let idx = 0;
-    for (let s = 14; s < track.totalLength - 10; s += 16) {
+    // Countryside uses Rig's GLB toy trees (instanced) once the pack is loaded
+    const skipScatter = themeId === 'countryside' && cs.ready;
+    for (let s = 14; !skipScatter && s < track.totalLength - 10; s += 16) {
       const sample = track.sampleAtDistance(s);
       for (const side of [-1, 1]) {
         idx++;
@@ -468,6 +470,7 @@ export function buildWorld(scene, track, simState) {
     ground.material.map = tx.ground;
     ground.material.needsUpdate = true;
     populateProps(t.id);
+    applyCountrysideVisibility();
   }
 
   // Phase 2 Road Play 3D Encounters: Waddling Ducklings, Friendly Traffic Lights, Waving Roadside Helpers
@@ -786,7 +789,337 @@ export function buildWorld(scene, track, simState) {
     }
   }
 
+
+  // ===== Countryside upgrade (Rig's approved 10-prop pack): instanced roadside props, curbs, layered hills, sun disc =====
+  const cs = { ready: false, group: new THREE.Group(), blades: [], balloons: [] };
+  cs.group.name = 'countryside_pack';
+  scene.add(cs.group);
+
+  const HALF = track.roadWidth * 0.5;
+  const L = track.totalLength;
+  // World position at track distance s, lateral offset lat (+ = right of travel direction)
+  function atLat(s, lat) {
+    const p = track.sampleAtDistance(s);
+    return { x: p.x + p.rx * lat, z: p.z + p.rz * lat, p };
+  }
+  // Rotation so the model's local +X runs along the road
+  const alongRoad = (p) => Math.atan2(-p.tz, p.tx);
+  const faceRoad = (x, z, p) => Math.atan2(p.x - x, p.z - z);
+  function clearOfRoad(x, z, margin) {
+    return track.closestPoint(x, z).distance >= HALF + margin;
+  }
+  const ENCOUNTER_S = [0, 112, 180, 225, 282, 390, 452];
+  function nearEncounter(s, gap) {
+    return ENCOUNTER_S.some((e) => {
+      let d = Math.abs(((s - e) % L + L) % L);
+      d = Math.min(d, L - d);
+      return d < gap;
+    });
+  }
+
+  // Rounded cream curbs along both road edges (profile from the approved mockup)
+  function buildCurb(side) {
+    const lat = side * (HALF + 0.36);
+    const w = 0.4, hgt = 0.2;
+    const prof = [[-w, 0.0], [-w, hgt * 0.5]];
+    for (let k = 0; k <= 10; k++) {
+      const a = Math.PI - (k / 10) * Math.PI;
+      prof.push([Math.cos(a) * w, hgt * 0.5 + Math.sin(a) * hgt * 1.1]);
+    }
+    prof.push([w, 0.0]);
+    const n = prof.length;
+    const pts = track.pts;
+    const pos = [], idx = [];
+    for (let i = 0; i <= pts.length; i++) {
+      const p = pts[i % pts.length];
+      for (const [pl, py] of prof) pos.push(p.x + p.rx * (lat + pl), py, p.z + p.rz * (lat + pl));
+    }
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = 0; j < n - 1; j++) {
+        const a = i * n + j, b = a + 1, c = a + n, e = c + 1;
+        idx.push(a, c, b, b, c, e);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xF6E7C8, roughness: 0.7, side: THREE.DoubleSide }));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+  cs.group.add(buildCurb(-1), buildCurb(1));
+
+  // Two-tone layered hills: softer mint distant ring behind the warm green foreground hills
+  const farHills = new THREE.Group();
+  const farHillMat = new THREE.MeshStandardMaterial({ color: 0xA9DCCB, roughness: 0.95 });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    const r = 40 + (i % 3) * 14;
+    const maxHorizR = r * 1.6;
+    let dist = 270 + (i % 2) * 30;
+    let hx = 48 + Math.cos(a) * dist, hz = 10 + Math.sin(a) * dist;
+    while (Math.hypot(hx - track.closestPoint(hx, hz).x, hz - track.closestPoint(hx, hz).z) < maxHorizR + 36) {
+      dist += 16;
+      hx = 48 + Math.cos(a) * dist;
+      hz = 10 + Math.sin(a) * dist;
+    }
+    const h = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), farHillMat);
+    h.scale.set(1.6, 0.55 + (i % 3) * 0.1, 1.3);
+    h.position.set(hx, -3, hz);
+    farHills.add(h);
+  }
+  scene.add(farHills);
+
+  // Warm glowing sun disc in the sky
+  const sunGroup = new THREE.Group();
+  const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(13, 24, 18), new THREE.MeshBasicMaterial({ color: 0xFFE066, fog: false }));
+  const glowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(128, 128, 20, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255,244,180,0.85)');
+    g.addColorStop(0.4, 'rgba(255,236,150,0.35)');
+    g.addColorStop(1, 'rgba(255,236,150,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false }));
+  sunGlow.scale.setScalar(82);
+  sunGroup.add(sunDisc, sunGlow);
+  sunGroup.position.set(-58, 58, -150);
+  scene.add(sunGroup);
+
+  // Flatten a loaded GLB into baked {geometry, material} parts (applies node transforms + quantization scale)
+  // Quantized (KHR_mesh_quantization) attributes are integer arrays; expand to float so transforms bake correctly
+  function dequantizeGeometry(src) {
+    const g = src.clone();
+    for (const name of Object.keys(g.attributes)) {
+      const attr = g.getAttribute(name);
+      if (attr.array instanceof Float32Array && !attr.normalized) continue;
+      const n = attr.itemSize;
+      const arr = new Float32Array(attr.count * n);
+      for (let i = 0; i < attr.count; i++) {
+        arr[i * n] = attr.getX(i);
+        if (n > 1) arr[i * n + 1] = attr.getY(i);
+        if (n > 2) arr[i * n + 2] = attr.getZ(i);
+        if (n > 3) arr[i * n + 3] = attr.getW(i);
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(arr, n));
+    }
+    return g;
+  }
+
+  function bakeParts(root, skip) {
+    root.updateMatrixWorld(true);
+    const parts = [];
+    root.traverse((o) => {
+      if (!o.isMesh || (skip && skip(o))) return;
+      const geo = dequantizeGeometry(o.geometry);
+      geo.applyMatrix4(o.matrixWorld);
+      parts.push({ geo, mat: o.material });
+    });
+    return parts;
+  }
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  function instanced(parts, list) {
+    if (!list.length) return;
+    for (const part of parts) {
+      const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+      list.forEach((t, i) => {
+        _q.setFromAxisAngle(_up, t.ry || 0);
+        _m.compose(_p.set(t.x, t.y || 0, t.z), _q, _s.setScalar(t.sc || 1));
+        im.setMatrixAt(i, _m);
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      cs.group.add(im);
+    }
+  }
+  function placeClone(root, t) {
+    const c = root.clone(true);
+    c.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    c.position.set(t.x, t.y || 0, t.z);
+    c.rotation.y = t.ry || 0;
+    c.scale.setScalar(t.sc || 1);
+    cs.group.add(c);
+    return c;
+  }
+
+  const CS_FILES = ['tree', 'bush', 'flowers', 'fence', 'hay_bale', 'windmill', 'sheep', 'cow', 'balloon', 'bunting_arch'];
+  Promise.all(CS_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_cs_' + n + '.glb'))))
+    .then((gltfs) => {
+      const G = Object.fromEntries(CS_FILES.map((n, i) => [n, gltfs[i].scene]));
+
+      // Bunting arches on gentle sections, well away from the start arch, traffic light and duck crossing
+      const archS = [27, 330];
+      const arches = archS.map((s) => ({ s, ...atLat(s, 0) }));
+
+      // White picket fence every 1.1 m along both shoulders, with gaps at the start arch, bunting arches and duck crossing
+      const fenceLat = HALF + 2.3;
+      const fences = [];
+      for (let s = 0; s < L; s += 1.1) {
+        if (nearEncounter(s, 5.5) && (s < 5.5 || Math.abs(s - 390) < 5.5 || s > L - 5.5)) continue;
+        if (archS.some((a) => Math.abs(s - a) < 2.2)) continue;
+        for (const side of [-1, 1]) {
+          const q = atLat(s, side * fenceLat);
+          if (!clearOfRoad(q.x, q.z, 1.6)) continue;
+          fences.push({ x: q.x, z: q.z, ry: alongRoad(q.p) });
+        }
+      }
+      instanced(bakeParts(G.fence), fences);
+
+      for (const a of arches) placeClone(G.bunting_arch, { x: a.x, z: a.z, ry: a.p.heading });
+
+      // Barns (hero landmarks) for animal placement
+      const barns = [
+        { s: 24, side: 1, off: 10.5 },
+        { s: L * 0.28, side: -1, off: 11.5 },
+        { s: L * 0.56, side: 1, off: 11.5 },
+        { s: L * 0.82, side: -1, off: 11.0 },
+      ];
+
+      // Roadside flowers + bushes between the fence and the trees
+      const flowers = [], bushes = [];
+      let k = 0;
+      for (let s = 0; s < L; s += 7.5) {
+        for (const side of [-1, 1]) {
+          k++;
+          if (nearEncounter(s, 6)) continue;
+          const barnHere = barns.some((b) => b.side === side && Math.abs(s - b.s) < 14);
+          if (barnHere) continue;
+          if (k % 3 === 0) {
+            const q = atLat(s + 2, side * (HALF + 4.2));
+            if (clearOfRoad(q.x, q.z, 3.0)) bushes.push({ x: q.x, z: q.z, ry: k * 1.7, sc: 0.85 + (k % 2) * 0.2 });
+          } else {
+            const q = atLat(s, side * (HALF + 3.6 + ((k * 5) % 3) * 0.5));
+            if (clearOfRoad(q.x, q.z, 2.6)) flowers.push({ x: q.x, z: q.z, ry: k * 0.9 });
+          }
+        }
+      }
+      instanced(bakeParts(G.flowers), flowers);
+      instanced(bakeParts(G.bush), bushes);
+
+      // Toy trees replace the primitive cone/ball trees (same scatter as before)
+      const trees = [];
+      let idx = 0;
+      for (let s = 14; s < L - 10; s += 16) {
+        const sample = track.sampleAtDistance(s);
+        for (const side of [-1, 1]) {
+          idx++;
+          const offset = HALF + 8.0 + ((idx * 17) % 10);
+          const px = sample.x + sample.rx * side * offset;
+          const pz = sample.z + sample.rz * side * offset;
+          if (!clearOfRoad(px, pz, 5.8)) continue;
+          if (barns.some((b) => b.side === side && Math.abs(s - b.s) < 16)) continue;
+          if (side === -1 && s > 56 && s < 78) continue; // windmill spot
+          trees.push({ x: px, z: pz, ry: idx * 1.3, sc: 1.05 + (idx % 3) * 0.12 });
+        }
+      }
+      instanced(bakeParts(G.tree), trees);
+
+      // Hay bale clusters (1-3) out on the fields
+      const hay = [];
+      const haySpots = [[8, -1, 6.0, 0.3], [11.5, -1, 8.2, -0.2], [44, -1, 6.6, 1.2], [70, -1, 7.0, 0.5],
+        [140, 1, 7.5, 0.6], [143, 1, 9.6, -0.3], [250, -1, 7.2, 0.9], [345, 1, 8.0, 0.2], [347.5, 1, 10.4, 1.1], [350, 1, 8.6, 0.4],
+        [420, -1, 7.0, -0.5], [505, 1, 7.4, 0.7]];
+      for (const [s, side, off, rot] of haySpots) {
+        const q = atLat(s, side * (HALF + off));
+        if (!clearOfRoad(q.x, q.z, 4.5)) continue;
+        hay.push({ x: q.x, z: q.z, ry: rot });
+      }
+      // third bale of the 345 cluster stacked on top
+      if (hay.length) {
+        const top = atLat(348.7, HALF + 9.2);
+        hay.push({ x: top.x, y: 2.2, z: top.z, ry: 0.5 });
+      }
+      instanced(bakeParts(G.hay_bale), hay);
+
+      // Sheep + cows grazing by the barns (adult sheep ~1.5x, lamb 0.68x of adult, cow ~1.35x, 3/4 toward road)
+      const animals = [
+        // [barn index, ds along track, lateral offset from road edge, extra yaw, scale, kind]
+        [0, -3.0, 8.2, -0.55, 1.5, 'sheep'],
+        [0, 0.0, 6.4, -0.9, 1.5, 'sheep'],
+        [0, -7.0, 6.4, -0.95, 1.5 * 0.68, 'sheep'],
+        [0, -14.5, 7.4, -0.62, 1.35, 'cow'],
+        [1, -6.0, 7.0, 0.6, 1.5, 'sheep'],
+        [1, -2.5, 6.2, 0.9, 1.5 * 0.68, 'sheep'],
+        [1, 6.5, 7.6, 0.62, 1.35, 'cow'],
+        [2, -6.0, 7.2, -0.6, 1.35, 'cow'],
+        [2, 5.0, 6.6, -0.8, 1.5, 'sheep'],
+        [3, 5.5, 7.0, 0.65, 1.35, 'cow'],
+        [3, -5.0, 6.8, 0.85, 1.5, 'sheep'],
+      ];
+      for (const [bi, ds, off, yaw, sc, kind] of animals) {
+        const b = barns[bi];
+        const q = atLat(b.s + ds, b.side * (HALF + off));
+        if (!clearOfRoad(q.x, q.z, 4.0)) continue;
+        // animals face +Z; turn toward the road, then angle 3/4
+        placeClone(G[kind], { x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) + yaw * 0.5, sc });
+      }
+
+      // Windmills (spinning blades)
+      for (const [s, side, off] of [[66, -1, 17], [300, 1, 22]]) {
+        const q = atLat(s, side * (HALF + off));
+        if (!clearOfRoad(q.x, q.z, 12)) continue;
+        const wm = placeClone(G.windmill, { x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) });
+        const blades = wm.getObjectByName('windmill_blades');
+        if (blades) cs.blades.push(blades);
+      }
+
+      // Hot-air balloons drifting in the sky
+      const balloonSpots = [[-30, 34, -125, 1.8], [78, 38, -170, 2.2], [8, 31, -95, 1.35], [120, 40, 60, 1.9], [-20, 36, 120, 1.6]];
+      balloonSpots.forEach(([x, y, z, sc], i) => {
+        const b = placeClone(G.balloon, { x, y, z, sc, ry: i * 1.1 });
+        cs.balloons.push({ obj: b, x, y, z, phase: i * 1.3 });
+      });
+
+      cs.ready = true;
+      cs.counts = { fences: fences.length, flowers: flowers.length, bushes: bushes.length, trees: trees.length, hay: hay.length };
+      populateProps(activeThemeId);
+      applyCountrysideVisibility();
+    })
+    .catch((e) => console.warn('countryside pack failed to load', e));
+
+  function applyCountrysideVisibility() {
+    const on = activeThemeId === 'countryside';
+    cs.group.visible = on && cs.ready;
+    farHills.visible = on;
+    sunGroup.visible = on;
+    hills.mat.color.setHex(on ? 0x7ED06A : THEMES[activeThemeId].hillColor);
+  }
+
+  const _sunDir = new THREE.Vector3();
+  const _sunRight = new THREE.Vector3();
+  function updateCountryside(time, camera) {
+    if (!cs.group.visible) return;
+    // Keep the sun disc in the upper sky ahead of the chase camera (portrait shows little sky)
+    if (camera) {
+      camera.getWorldDirection(_sunDir);
+      _sunDir.y = 0;
+      if (_sunDir.lengthSq() > 1e-4) {
+        _sunDir.normalize();
+        _sunRight.set(-_sunDir.z, 0, _sunDir.x);
+        const portrait = camera.aspect < 1;
+        sunGroup.position.copy(camera.position).addScaledVector(_sunDir, 230).addScaledVector(_sunRight, portrait ? -18 : -70);
+        sunGroup.position.y = camera.position.y + (portrait ? 38 : 62);
+      }
+    }
+    for (const b of cs.blades) b.rotation.z = time * 0.9;
+    for (const b of cs.balloons) {
+      b.obj.position.y = b.y + Math.sin(time * 0.6 + b.phase) * 1.1;
+      b.obj.position.x = b.x + Math.sin(time * 0.05 + b.phase) * 6;
+      b.obj.position.z = b.z + Math.cos(time * 0.04 + b.phase) * 4;
+    }
+  }
+
   setTheme('countryside');
 
-  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters };
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, countryside: cs };
 }

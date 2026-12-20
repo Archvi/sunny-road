@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=49';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=50';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=46';
-import { createAudio } from './audio.js?v=49';
+import { buildWorld, THEMES } from './worldBuilder.js?v=50';
+import { createAudio } from './audio.js?v=50';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -1609,6 +1609,66 @@ function buildDebugSliders() {
 }
 buildDebugSliders();
 
+// === Engine Sound Tuner (debug panel) ===
+const ENG_SPECS = [
+  { key: 'engineGain',  label: 'Volume',         min: 0.2, max: 2.0,  step: 0.05, fmt: (v) => v.toFixed(2) },
+  { key: 'highRateMin', label: 'Pitch Min',      min: 0.4, max: 1.0,  step: 0.01, fmt: (v) => v.toFixed(2) + 'x' },
+  { key: 'highRateMax', label: 'Pitch Max',      min: 1.0, max: 2.4,  step: 0.01, fmt: (v) => v.toFixed(2) + 'x' },
+  { key: 'shiftCutMs',  label: 'Shift Cut (ms)', min: 0,   max: 250,  step: 5,    fmt: (v) => String(Math.round(v)) },
+  { key: 'popGain',     label: 'Shift Pop',      min: 0,   max: 0.6,  step: 0.01, fmt: (v) => v.toFixed(2) },
+  { key: 'gearCount',   label: 'Gears (4/5/6/8)', min: 0,  max: 3,    step: 1,    fmt: (v) => String(v), gears: [4, 5, 6, 8] },
+];
+const engSlidersHost = document.getElementById('eng-sliders');
+const engReadout = document.getElementById('eng-readout');
+const engInputs = new Map();
+function syncEngineTunerUI() {
+  const t = audio.getEngineTuning();
+  for (const sp of ENG_SPECS) {
+    const ref = engInputs.get(sp.key);
+    if (!ref) continue;
+    const v = sp.gears ? sp.gears.indexOf(t[sp.key]) : t[sp.key];
+    ref.inp.value = String(v);
+    ref.valEl.textContent = sp.fmt(t[sp.key]);
+  }
+}
+if (engSlidersHost) {
+  for (const sp of ENG_SPECS) {
+    const row = document.createElement('div');
+    row.className = 'dbg-row';
+    const top = document.createElement('div');
+    top.className = 'dbg-row-top';
+    const lbl = document.createElement('span');
+    lbl.textContent = sp.label;
+    const valEl = document.createElement('span');
+    top.append(lbl, valEl);
+    const inp = document.createElement('input');
+    inp.type = 'range';
+    inp.id = 'eng-' + sp.key;
+    inp.min = String(sp.min);
+    inp.max = String(sp.max);
+    inp.step = String(sp.step);
+    inp.addEventListener('input', () => {
+      const raw = Number(inp.value);
+      const t = audio.setEngineTuning({ [sp.key]: sp.gears ? sp.gears[raw] : raw });
+      valEl.textContent = sp.fmt(t[sp.key]);
+    });
+    engInputs.set(sp.key, { inp, valEl });
+    row.append(top, inp);
+    engSlidersHost.appendChild(row);
+  }
+  syncEngineTunerUI();
+}
+document.getElementById('btn-eng-launch')?.addEventListener('click', () => audio.triggerLaunchTest());
+document.getElementById('btn-eng-reset')?.addEventListener('click', () => {
+  audio.resetEngineTuning();
+  syncEngineTunerUI();
+});
+function updateEngineReadout() {
+  if (!engReadout) return;
+  const e = audio.getEngineTelemetry();
+  engReadout.textContent = 'Gear ' + e.gear + ' · ' + e.rpm + ' RPM · ' + e.highRate.toFixed(2) + 'x' + (e.launchTest ? ' · ▶ test' : '');
+}
+
 if (btnDebug && debugPanel) {
   btnDebug.addEventListener('click', () => debugPanel.classList.toggle('open'));
 }
@@ -1857,6 +1917,7 @@ function animate(now) {
     if (dbgSteer) dbgSteer.textContent = (input.steer || 0).toFixed(2);
     if (dbgSpeed) dbgSpeed.textContent = (sim.player.speed || 0).toFixed(1);
     if (dbgPerm) dbgPerm.textContent = motionPermissionState;
+    updateEngineReadout();
   }
 
   const stepEvents = (sim.events && sim.events.length) ? sim.events : (sim.lastEvent ? [sim.lastEvent] : []);
@@ -2067,6 +2128,7 @@ function animate(now) {
   updateMountedCharacter(mountedTopper, { steer: sim.player.steer, speed: sim.player.speed, time: sim.time, dt });
   world.updateStars(sim.roadStars, sim.time);
   world.updateEncounters?.(sim.roadEncounters, sim.time);
+  world.updateCountryside?.(sim.time, camera);
 
   // Animate 3D Sparkle Fairy Elf swooping beside the car during off-road rescue
   const fairyActive = Boolean(sim.player.fairy && sim.player.fairy.active && !garageOpen);

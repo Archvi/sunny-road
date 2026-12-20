@@ -30,10 +30,16 @@ export function createAudio() {
   let masterGain = null;
   let engineSrc = null;
   let engineGain = null;
-  // Warm synth engine body so revving is rich and audible from frame 1 (even before mp3 finishes decoding)
+  // 8-gear racing car dual-oscillator synth engine (crisp sports/GT harmonics, zero truck drone)
   let engineOsc = null;
+  let engineOsc2 = null;
+  let engineOsc2Gain = null;
   let engineOscFilter = null;
   let engineOscGain = null;
+  const GEAR_BOUNDS = [0, 2.1, 4.1, 6.2, 8.4, 10.7, 13.0, 15.4, 18.5];
+  let currentGear = 1;
+  let shiftDipUntil = 0;
+  let downshiftBlipUntil = 0;
 
   // Procedural tire rolling + off-road grass/gravel + cornering tire scuff
   let tireNoiseBuf = null;
@@ -107,19 +113,27 @@ export function createAudio() {
 
   function startSynthEngineAndTires() {
     if (!ctx || !masterGain) return;
-    // 1. Warm low-pass engine purr layer (supplements engine_loop.mp3 and works instantly)
+    // 1. Crisp 8-gear racing car engine (fundamental + fifth harmonic through resonant exhaust filter)
     if (!engineOsc) {
       engineOsc = ctx.createOscillator();
       engineOsc.type = 'sawtooth';
-      engineOsc.frequency.value = 62;
+      engineOsc.frequency.value = 118;
+      engineOsc2 = ctx.createOscillator();
+      engineOsc2.type = 'triangle';
+      engineOsc2.frequency.value = 177;
+      engineOsc2Gain = ctx.createGain();
+      engineOsc2Gain.gain.value = 0.58;
       engineOscFilter = ctx.createBiquadFilter();
       engineOscFilter.type = 'lowpass';
-      engineOscFilter.frequency.value = 180;
-      engineOscFilter.Q.value = 1.4;
+      engineOscFilter.frequency.value = 520;
+      engineOscFilter.Q.value = 2.1;
       engineOscGain = ctx.createGain();
       engineOscGain.gain.value = 0.0;
-      engineOsc.connect(engineOscFilter).connect(engineOscGain).connect(masterGain);
+      engineOsc.connect(engineOscFilter);
+      engineOsc2.connect(engineOsc2Gain).connect(engineOscFilter);
+      engineOscFilter.connect(engineOscGain).connect(masterGain);
       engineOsc.start();
+      engineOsc2.start();
     }
     // 2. Tire road roll, off-road gravel/grass rumble, and cornering scuff
     if (!tireNoiseBuf) {
@@ -277,6 +291,38 @@ export function createAudio() {
     applyThemeAmbience();
   }
 
+  function playGearShiftPop(gear) {
+    if (muted || !ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    // Short dual-clutch racing upshift exhaust pop
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    const baseF = 180 + gear * 16;
+    o.frequency.setValueAtTime(baseF, now);
+    o.frequency.exponentialRampToValueAtTime(88, now + 0.055);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    o.connect(g).connect(masterGain);
+    o.start(now);
+    o.stop(now + 0.065);
+
+    if (tireNoiseBuf) {
+      const n = ctx.createBufferSource();
+      n.buffer = tireNoiseBuf;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(520 + gear * 45, now);
+      f.Q.value = 2.6;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.09, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      n.connect(f).connect(ng).connect(masterGain);
+      n.start(now);
+      n.stop(now + 0.06);
+    }
+  }
+
   function updateDriving(speed, offroad, throttle = 0, brake = 0, steer = 0, jumpY = 0, paused = false) {
     if (!ctx) return;
     if (!engineSrc && buffers.has('engine')) startEngineLoop();
@@ -297,25 +343,51 @@ export function createAudio() {
     }
     wasAirborne = airborne;
 
-    // 1. Sampled engine loop (clearly audible vroom that rises with speed & gas!)
+    // 8-gear racing transmission: compute gear (1..8) with hysteresis + RPM sawtooth per gear
+    let nextGear = currentGear;
+    while (nextGear < 8 && absSpeed > GEAR_BOUNDS[nextGear] + 0.18) nextGear++;
+    while (nextGear > 1 && absSpeed < GEAR_BOUNDS[nextGear - 1] - 0.35) nextGear--;
+    if (nextGear !== currentGear) {
+      if (nextGear > currentGear && !paused && absSpeed > 1.2) {
+        shiftDipUntil = now + 0.055;
+        playGearShiftPop(nextGear);
+      } else if (nextGear < currentGear && !paused && absSpeed > 1.5) {
+        downshiftBlipUntil = now + 0.085;
+      }
+      currentGear = nextGear;
+    }
+    const gMin = GEAR_BOUNDS[currentGear - 1];
+    const gMax = GEAR_BOUNDS[currentGear];
+    const gSpan = Math.max(0.5, gMax - gMin);
+    const inGearFrac = Math.max(0, Math.min(1, (absSpeed - gMin) / gSpan));
+    const blip = now < downshiftBlipUntil ? 0.16 : 0;
+    const shiftCut = now < shiftDipUntil ? 0.38 : 1.0;
+    // Idle vs active 8-gear RPM (0.18 idle -> 0.36..1.00 across each gear, rising slightly in higher gears)
+    const baseRpm = absSpeed < 0.25
+      ? (0.18 + thr * 0.24)
+      : (0.34 + (currentGear - 1) * 0.02 + inGearFrac * 0.64);
+    const rpm = Math.max(0.15, Math.min(1.12, baseRpm + thr * 0.10 + revBoost * 0.45 + blip - brk * 0.08));
+
+    // 1. High-pitched light mechanical texture from sampled loop (no low truck rumble!)
     if (engineSrc && engineGain) {
-      const targetRate = 0.82 + sp * 0.88 + thr * 0.22 + revBoost - brk * 0.12;
+      const targetRate = 1.42 + rpm * 0.85;
       const targetGain = (muted || paused)
-        ? 0.04
-        : (0.14 + sp * 0.30 + thr * 0.14 + revBoost * 0.28 + (offroad ? 0.04 : 0));
-      engineSrc.playbackRate.setTargetAtTime(Math.max(0.65, Math.min(1.9, targetRate)), now, 0.07);
-      engineGain.gain.setTargetAtTime(muted ? 0 : targetGain, now, 0.08);
+        ? 0.0
+        : (0.035 + rpm * 0.065 + thr * 0.03) * shiftCut;
+      engineSrc.playbackRate.setTargetAtTime(Math.max(1.2, Math.min(2.35, targetRate)), now, 0.045);
+      engineGain.gain.setTargetAtTime(muted ? 0 : targetGain, now, 0.05);
     }
 
-    // 2. Warm synth engine body (fills low-end purr + guarantees instant engine audio)
-    if (engineOsc && engineOscFilter && engineOscGain) {
-      const oscFreq = 56 + sp * 92 + thr * 28 + revBoost * 55 - brk * 10;
+    // 2. Primary 8-gear racing car dual-oscillator synth (118 Hz idle -> 355 Hz redline + musical fifth)
+    if (engineOsc && engineOsc2 && engineOscFilter && engineOscGain) {
+      const oscFreq = 104 + rpm * 238;
       const oscGain = (muted || paused)
         ? 0.0
-        : (0.045 + sp * 0.085 + thr * 0.05 + revBoost * 0.06);
-      engineOsc.frequency.setTargetAtTime(oscFreq, now, 0.06);
-      engineOscFilter.frequency.setTargetAtTime(170 + sp * 280 + thr * 140, now, 0.07);
-      engineOscGain.gain.setTargetAtTime(oscGain, now, 0.08);
+        : (0.055 + rpm * 0.095 + thr * 0.045 + revBoost * 0.05) * shiftCut;
+      engineOsc.frequency.setTargetAtTime(oscFreq, now, 0.04);
+      engineOsc2.frequency.setTargetAtTime(oscFreq * 1.5, now, 0.04);
+      engineOscFilter.frequency.setTargetAtTime(460 + rpm * 1850 + thr * 360, now, 0.05);
+      engineOscGain.gain.setTargetAtTime(oscGain, now, 0.045);
     }
 
     // 3. Asphalt tire rolling sound (scales smoothly with wheel speed; silent when parked or airborne)
@@ -395,6 +467,112 @@ export function createAudio() {
     playSample('fairy', { gain: 0.56, rate: 1.04, delay: 0.18 });
   }
 
+  function playTurboBoost() {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const now = ac.currentTime;
+    revBoostUntil = now + 0.9;
+    // Rising filtered turbo whoosh
+    if (!tireNoiseBuf) tireNoiseBuf = createTireNoiseBuffer(ac);
+    const ns = ac.createBufferSource();
+    ns.buffer = tireNoiseBuf;
+    const flt = ac.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.Q.value = 1.8;
+    flt.frequency.setValueAtTime(320, now);
+    flt.frequency.exponentialRampToValueAtTime(2400, now + 0.42);
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(0.42, now + 0.08);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    ns.connect(flt).connect(ng).connect(masterGain);
+    ns.start(now);
+    ns.stop(now + 0.58);
+    // Bright rising arcade power chord
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, now + i * 0.055);
+      g.gain.setValueAtTime(0.001, now + i * 0.055);
+      g.gain.linearRampToValueAtTime(0.16, now + i * 0.055 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.24);
+      o.connect(g).connect(masterGain);
+      o.start(now + i * 0.055);
+      o.stop(now + i * 0.055 + 0.26);
+    });
+  }
+
+  function playMudSplash() {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const now = ac.currentTime;
+    // Wet mud splash noise burst sweeping down
+    if (!tireNoiseBuf) tireNoiseBuf = createTireNoiseBuffer(ac);
+    const ns = ac.createBufferSource();
+    ns.buffer = tireNoiseBuf;
+    const flt = ac.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.Q.value = 1.1;
+    flt.frequency.setValueAtTime(1100, now);
+    flt.frequency.exponentialRampToValueAtTime(220, now + 0.34);
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime(0.55, now + 0.03);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    ns.connect(flt).connect(ng).connect(masterGain);
+    ns.start(now);
+    ns.stop(now + 0.40);
+    // Squelchy bubbly mud plops
+    [220, 165, 290].forEach((f0, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'sine';
+      const t0 = now + i * 0.06;
+      o.frequency.setValueAtTime(f0, t0);
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.42, t0 + 0.14);
+      g.gain.setValueAtTime(0.24, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+      o.connect(g).connect(masterGain);
+      o.start(t0);
+      o.stop(t0 + 0.17);
+    });
+  }
+
+  function playRainbowJump() {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const now = ac.currentTime;
+    // Joyful upward slide-whistle whoosh
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(300, now);
+    o.frequency.exponentialRampToValueAtTime(980, now + 0.36);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.22, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    o.connect(g).connect(masterGain);
+    o.start(now);
+    o.stop(now + 0.44);
+    // Sparkling rainbow arpeggio
+    [659.25, 783.99, 987.77, 1318.5].forEach((freq, i) => {
+      const s = ac.createOscillator();
+      const sg = ac.createGain();
+      s.type = 'triangle';
+      const t0 = now + 0.06 + i * 0.055;
+      s.frequency.setValueAtTime(freq, t0);
+      sg.gain.setValueAtTime(0.16, t0);
+      sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+      s.connect(sg).connect(masterGain);
+      s.start(t0);
+      s.stop(t0 + 0.26);
+    });
+  }
+
   function speak() {}
 
   return {
@@ -413,6 +591,9 @@ export function createAudio() {
     playBlinkerTick,
     playStarChime,
     playLapChime,
+    playTurboBoost,
+    playMudSplash,
+    playRainbowJump,
     setMuted,
     isMuted() { return muted; },
     setVoiceEnabled() {},

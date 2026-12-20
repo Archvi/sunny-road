@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js';
-import { createAudio } from './audio.js?v=45';
+import { buildWorld, THEMES } from './worldBuilder.js?v=46';
+import { createAudio } from './audio.js?v=46';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -1478,7 +1478,6 @@ if (qaEnc && sim.roadEncounters) {
   let targetS = null;
   if (qaEnc === 'ducks' && sim.roadEncounters.ducks[0]) targetS = Math.max(0, sim.roadEncounters.ducks[0].s - 10);
   if (qaEnc === 'light' && sim.roadEncounters.lights[0]) targetS = Math.max(0, sim.roadEncounters.lights[0].s - 12);
-  if (qaEnc === 'helper' && sim.roadEncounters.helpers[0]) targetS = Math.max(0, sim.roadEncounters.helpers[0].s - 10);
   if (qaEnc === 'boost' && sim.roadEncounters.boostPads?.[0]) targetS = Math.max(0, sim.roadEncounters.boostPads[0].s - 10);
   if (qaEnc === 'puddle' && sim.roadEncounters.puddles?.[0]) targetS = Math.max(0, sim.roadEncounters.puddles[0].s - 10);
   if (qaEnc === 'ramp' && sim.roadEncounters.ramps?.[0]) targetS = Math.max(0, sim.roadEncounters.ramps[0].s - 12);
@@ -1762,6 +1761,72 @@ function spawnFairySparkle(pos) {
 const exhaustPuffs = [];
 const puffGeo = new THREE.SphereGeometry(0.18, 8, 8);
 const puffMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 1, transparent: true, opacity: 0.78 });
+// Dedicated 3D FX particles for Turbo Boost, Mud Splash, and Rainbow Jump!
+const roadFxParticles = [];
+const fxOrbGeo = new THREE.SphereGeometry(0.17, 7, 7);
+const FX_RAINBOW_HEX = [0xFF4757, 0xFFA502, 0xFFD93D, 0x2ED573, 0x1E90FF, 0x9B59B6];
+function spawnRoadFxBurst(kind, count = 16) {
+  const fx = -Math.sin(sim.player.heading);
+  const fz = -Math.cos(sim.player.heading);
+  const rx = Math.cos(sim.player.heading);
+  const rz = -Math.sin(sim.player.heading);
+  for (let i = 0; i < count; i++) {
+    let hex = 0x4CC9F0;
+    let sc = 1.0;
+    let vx = 0, vy = 1.5, vz = 0;
+    let grav = 9.0;
+    let life = 0.55;
+    let ox = sim.player.x, oy = (sim.player.jumpY || 0) + 0.35, oz = sim.player.z;
+
+    if (kind === 'turbo') {
+      hex = i % 2 === 0 ? 0x00F5FF : 0xFFD93D;
+      sc = 0.85 + Math.random() * 0.85;
+      const side = (Math.random() - 0.5) * 1.1;
+      ox = sim.player.x - fx * 1.9 + rx * side;
+      oz = sim.player.z - fz * 1.9 + rz * side;
+      oy = (sim.player.jumpY || 0) + 0.28 + Math.random() * 0.35;
+      vx = -fx * (5 + Math.random() * 6) + rx * side * 2.2;
+      vz = -fz * (5 + Math.random() * 6) + rz * side * 2.2;
+      vy = 0.6 + Math.random() * 1.4;
+      grav = 1.5;
+      life = 0.38 + Math.random() * 0.22;
+    } else if (kind === 'mud') {
+      hex = i % 3 === 0 ? 0x6D4C2F : (i % 3 === 1 ? 0x8D5B32 : 0x4E342E);
+      sc = 0.7 + Math.random() * 1.0;
+      const side = (i % 2 === 0 ? 1 : -1) * (0.75 + Math.random() * 0.45);
+      const back = (Math.random() - 0.5) * 1.8;
+      ox = sim.player.x + rx * side + fx * back;
+      oz = sim.player.z + rz * side + fz * back;
+      oy = 0.22 + Math.random() * 0.25;
+      vx = rx * side * (2.6 + Math.random() * 2.8) - fx * (1.2 + Math.random() * 2.2);
+      vz = rz * side * (2.6 + Math.random() * 2.8) - fz * (1.2 + Math.random() * 2.2);
+      vy = 3.2 + Math.random() * 3.4;
+      grav = 13.5;
+      life = 0.55 + Math.random() * 0.3;
+    } else if (kind === 'rainbow') {
+      hex = FX_RAINBOW_HEX[i % FX_RAINBOW_HEX.length];
+      sc = 0.95 + Math.random() * 0.8;
+      const spread = (Math.random() - 0.5) * 1.6;
+      ox = sim.player.x - fx * 1.6 + rx * spread;
+      oz = sim.player.z - fz * 1.6 + rz * spread;
+      oy = (sim.player.jumpY || 0) + 0.3 + Math.random() * 0.5;
+      vx = -fx * (1.5 + Math.random() * 3.0) + rx * spread * 1.8;
+      vz = -fz * (1.5 + Math.random() * 3.0) + rz * spread * 1.8;
+      vy = 1.6 + Math.random() * 2.6;
+      grav = 4.2;
+      life = 0.65 + Math.random() * 0.35;
+    }
+
+    const mat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.95 });
+    const mesh = new THREE.Mesh(fxOrbGeo, mat);
+    mesh.position.set(ox, oy, oz);
+    mesh.scale.setScalar(sc);
+    scene.add(mesh);
+    roadFxParticles.push({ mesh, vx, vy, vz, grav, life, maxLife: life, baseScale: sc });
+  }
+}
+let roadTrailAccum = 0;
+
 function spawnExhaustPuff(count = 1) {
   const fx = -Math.sin(sim.player.heading);
   const fz = -Math.cos(sim.player.heading);
@@ -1831,30 +1896,26 @@ function animate(now) {
       recordSkill('Red Light / Green Light');
     } else if (ev.type === 'boost_pad') {
       showRoadEvent('⚡ TURBO BOOST!', 'green');
-      audio.playStarChime?.(8);
+      audio.playTurboBoost?.();
       carBounceVel = Math.max(carBounceVel, 2.4);
-      spawnExhaustPuff?.(5);
-      if (mountedDriver) mountedDriver.cheerTimer = 1.4;
+      spawnRoadFxBurst('turbo', 22);
+      if (mountedDriver) mountedDriver.cheerTimer = 1.5;
     } else if (ev.type === 'mud_puddle') {
       showRoadEvent(ev.wheelSize === 'big' ? '💦 Monster Splash! Plowed Right Through!' : '💦 Muddy Splash! Wash in Garage!');
-      audio.playPop?.();
-      carBounceVel = Math.max(carBounceVel, 1.8);
+      audio.playMudSplash?.();
+      carBounceVel = Math.max(carBounceVel, 2.0);
+      spawnRoadFxBurst('mud', 26);
     } else if (ev.type === 'ramp_jump') {
       showRoadEvent('🌈 WOOHOO! Rainbow Jump!', 'green');
-      audio.playFairyChime?.();
-      if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+      audio.playRainbowJump?.();
+      spawnRoadFxBurst('rainbow', 26);
+      if (mountedDriver) mountedDriver.cheerTimer = 1.8;
     } else if (ev.type === 'balloon_pop') {
       starCountEl.textContent = `${ev.count} / 10`;
       audio.playPop?.();
       audio.playStarChime?.(ev.count);
       showRoadEvent('🎈 POP! +1 ⭐', 'green');
       if (mountedDriver) mountedDriver.cheerTimer = 1.3;
-    } else if (ev.type === 'helper_wave') {
-      starCountEl.textContent = `${ev.count} / 10`;
-      audio.playStarChime(ev.count);
-      showRoadEvent(ev.honked ? '👋 Honk! Helper Cheered! +1 ⭐' : '👋 Roadside Friend Waved! +1 ⭐', 'green');
-      if (mountedDriver) mountedDriver.cheerTimer = 1.5;
-      recordSkill('Friendly Waves');
     }
   }
 
@@ -2061,7 +2122,7 @@ function animate(now) {
       lastSpokenTurn = sim.guide.turnSignal;
       lastTurnSpokenAt = sim.time;
     }
-    turnBanner.style.display = 'flex';
+    turnBanner.style.display = (roadEventPill && roadEventPill.classList.contains('show')) ? 'none' : 'flex';
     turnBannerImg.src = sim.guide.turnSignal === 'left'
       ? artUrl('textures/turn_arrow_left.png')
       : artUrl('textures/turn_arrow_right.png');
@@ -2070,6 +2131,37 @@ function animate(now) {
     if (sim.guide.turnSignal === 'none') lastSpokenTurn = 'none';
   }
   lastBlinkState = sim.guide.blinkOn;
+
+  // Continuous Turbo Boost & Rainbow Jump trails + 3D road FX particle physics
+  roadTrailAccum += dt;
+  if (roadTrailAccum > 0.04) {
+    roadTrailAccum = 0;
+    if ((sim.player.boostTimer || 0) > 0 && !garageOpen && !charSelectActive) spawnRoadFxBurst('turbo', 3);
+    if ((sim.player.jumpY || 0) > 0.18 && !garageOpen && !charSelectActive) spawnRoadFxBurst('rainbow', 3);
+  }
+  for (let i = roadFxParticles.length - 1; i >= 0; i--) {
+    const p = roadFxParticles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      p.mesh.material.dispose();
+      roadFxParticles.splice(i, 1);
+    } else {
+      p.vy -= p.grav * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(0.08, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      const t = p.life / p.maxLife;
+      p.mesh.material.opacity = t * 0.95;
+      p.mesh.scale.setScalar(p.baseScale * (0.4 + t * 0.75));
+    }
+  }
+  // Subtle dynamic FOV speed-rush kick during Turbo Boost
+  const targetFov = (!garageOpen && !charSelectActive && (sim.player.boostTimer || 0) > 0) ? 68 : 58;
+  if (Math.abs(camera.fov - targetFov) > 0.08) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
+    camera.updateProjectionMatrix();
+  }
 
   // Drift fluffy clouds gently
   world.clouds.rotation.y = sim.time * 0.008;

@@ -513,140 +513,158 @@ export function buildWorld(scene, track, simState) {
     g.position.set(lt.x, 0, lt.z);
     g.rotation.y = lt.heading;
     const halfW = track.roadWidth * 0.5;
-    // White stop line painted across the road right before the light
+    // Bold white stop line painted across the road right before the light
     const stopLine = new THREE.Mesh(
-      new THREE.PlaneGeometry(track.roadWidth * 0.92, 0.65),
-      new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.88 })
+      new THREE.PlaneGeometry(track.roadWidth * 0.94, 0.8),
+      new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.94 })
     );
     stopLine.rotation.x = -Math.PI / 2;
-    stopLine.position.set(0, 0.065, 2.2);
+    stopLine.position.set(0, 0.068, 2.4);
     g.add(stopLine);
 
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x455A64, roughness: 0.45 });
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.4 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.4 });
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 5.4, 12), poleMat);
-    post.position.set(halfW + 1.25, 2.7, 0);
-    post.castShadow = true;
-    g.add(post);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.6, 10), poleMat);
-    arm.rotation.z = Math.PI / 2;
-    arm.position.set(halfW - 0.35, 5.05, 0);
-    arm.castShadow = true;
-    g.add(arm);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x455A64, roughness: 0.42, metalness: 0.15 });
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x1E272E, roughness: 0.35 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.35 });
 
+    // Overhead mid-air gantry spanning both sides of the road (impossible to miss in portrait or landscape!)
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.25, 5.5, 12), poleMat);
+      post.position.set(sx * (halfW + 1.05), 2.75, 0);
+      post.castShadow = true;
+      g.add(post);
+      // Yellow safety stripe near base
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.6, 12), trimMat);
+      stripe.position.set(sx * (halfW + 1.05), 0.7, 0);
+      g.add(stripe);
+    }
+    const crossBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, track.roadWidth + 2.3, 12), poleMat);
+    crossBeam.rotation.z = Math.PI / 2;
+    crossBeam.position.set(0, 5.35, 0);
+    crossBeam.castShadow = true;
+    g.add(crossBeam);
+
+    // Big centered mid-air hanging traffic light housing (horizontal/compact overhead or tall visible box)
     const head = new THREE.Group();
-    head.position.set(halfW - 1.55, 4.35, 0);
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.65, 0.85), boxMat);
+    head.position.set(-2.15, 4.15, 0);
+    const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 8), poleMat);
+    hanger.position.y = 1.1;
+    head.add(hanger);
+
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.75, 0.92), boxMat);
     housing.castShadow = true;
     head.add(housing);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.22, 0.98), trimMat);
-    cap.position.y = 1.38;
-    head.add(cap);
+    // Bright yellow border frame so the traffic light pops against blue sky
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 2.88, 0.78), trimMat);
+    head.add(frame);
 
     const makeLens = (y, hex) => {
-      const mat = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.1, roughness: 0.2 });
-      const front = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), mat);
+      const mat = new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 0.12,
+        roughness: 0.18,
+      });
+      // Sun visor hood above each lens
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.10, 0.42), boxMat);
+      visor.position.set(0, y + 0.36, 0.54);
+      head.add(visor);
+      const front = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 14), mat);
       front.scale.set(1, 1, 0.45);
-      front.position.set(0, y, 0.40);
+      front.position.set(0, y, 0.44);
       head.add(front);
       const back = front.clone();
-      back.position.z = -0.40;
+      back.position.z = -0.44;
       head.add(back);
       return mat;
     };
-    const redMat = makeLens(0.75, 0xFF3B30);
+    const redMat = makeLens(0.80, 0xFF3B30);
     const yellowMat = makeLens(0.0, 0xFFCC00);
-    const greenMat = makeLens(-0.75, 0x34C759);
+    const greenMat = makeLens(-0.80, 0x34C759);
     g.add(head);
     encounterGroup.add(g);
     return { group: g, head, redMat, yellowMat, greenMat };
   }
 
-  function makeRoadsideHelperRig(h, idx) {
-    const g = new THREE.Group();
-    g.position.set(h.x, 0, h.z);
-    g.rotation.y = h.heading;
-    const matColors = [0x4ECDC4, 0xFF6B8B, 0xFFA94D];
-    const shirtHex = matColors[idx % matColors.length];
-    const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.25, 0.12, 18),
-      new THREE.MeshStandardMaterial({ color: 0xFFF3BF, roughness: 0.6 })
-    );
-    pad.position.y = 0.06;
-    g.add(pad);
-
-    const bodyRoot = new THREE.Group();
-    g.add(bodyRoot);
-    const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.46, 0.58, 8, 14),
-      new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.4 })
-    );
-    torso.position.y = 0.85;
-    torso.castShadow = true;
-    bodyRoot.add(torso);
-
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.46, 16, 14),
-      new THREE.MeshStandardMaterial({ color: 0xFFE0B2, roughness: 0.42 })
-    );
-    head.position.y = 1.66;
-    head.castShadow = true;
-    bodyRoot.add(head);
-
-    const hat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.48, 0.52, 0.24, 16),
-      new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.4 })
-    );
-    hat.position.y = 2.04;
-    bodyRoot.add(hat);
-
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1A1A2E, roughness: 0.15 });
-    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xFF8FA3, roughness: 0.5 });
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
-      eye.position.set(sx * 0.16, 1.72, 0.40);
-      bodyRoot.add(eye);
-      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), cheekMat);
-      cheek.scale.set(1.2, 0.7, 0.4);
-      cheek.position.set(sx * 0.26, 1.58, 0.36);
-      bodyRoot.add(cheek);
-    }
-
-    const armMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.4 });
-    const armL = new THREE.Group();
-    armL.position.set(-0.52, 1.12, 0);
-    const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.48, 6, 10), armMat);
-    armLMesh.position.set(0, -0.22, 0);
-    armL.add(armLMesh);
-    bodyRoot.add(armL);
-
-    const armR = new THREE.Group();
-    armR.position.set(0.52, 1.12, 0);
-    const armRMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.48, 6, 10), armMat);
-    armRMesh.position.set(0, -0.22, 0);
-    armR.add(armRMesh);
-    bodyRoot.add(armR);
-
-    encounterGroup.add(g);
-    return { group: g, bodyRoot, armL, armR };
+  // Crisp CanvasTexture for the Pedestrian / Duck Crossing Diamond Sign
+  function makeCrossingSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx2 = c.getContext('2d');
+    ctx2.fillStyle = '#FFD60A';
+    ctx2.fillRect(0, 0, 256, 256);
+    ctx2.strokeStyle = '#1A1A2E';
+    ctx2.lineWidth = 18;
+    ctx2.strokeRect(14, 14, 228, 228);
+    // Zebra stripes at bottom of sign
+    ctx2.fillStyle = '#1A1A2E';
+    for (let i = 0; i < 4; i++) ctx2.fillRect(42 + i * 48, 184, 30, 26);
+    // Bold cute duck silhouette walking across
+    ctx2.beginPath();
+    ctx2.ellipse(122, 134, 46, 30, 0, 0, Math.PI * 2);
+    ctx2.fill();
+    ctx2.beginPath();
+    ctx2.arc(162, 96, 24, 0, Math.PI * 2);
+    ctx2.fill();
+    // Duck beak
+    ctx2.beginPath();
+    ctx2.moveTo(182, 90); ctx2.lineTo(208, 98); ctx2.lineTo(182, 108);
+    ctx2.closePath(); ctx2.fill();
+    // Legs
+    ctx2.lineWidth = 10;
+    ctx2.beginPath();
+    ctx2.moveTo(108, 158); ctx2.lineTo(98, 182);
+    ctx2.moveTo(138, 158); ctx2.lineTo(148, 182);
+    ctx2.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
+  const crossingSignTex = makeCrossingSignTexture();
 
   const duckRigs = (simState.roadEncounters?.ducks || []).map((d) => {
     const g = new THREE.Group();
     g.position.set(d.x, 0, d.z);
     g.rotation.y = d.heading;
     const halfW = track.roadWidth * 0.5;
-    // Cheerful yellow/white crosswalk stripes
+
+    // Bold high-contrast White Pedestrian Zebra Crosswalk Lane
+    const zebraMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.95 });
     for (let i = -3; i <= 3; i++) {
-      const stripe = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.75, 2.3),
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFFF9DB : 0xFFE066, transparent: true, opacity: 0.9 })
-      );
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 3.2), zebraMat);
       stripe.rotation.x = -Math.PI / 2;
-      stripe.position.set(i * 1.32, 0.062, 0);
+      stripe.position.set(i * 1.38, 0.066, 0);
       g.add(stripe);
     }
+    // Two white stop/border lines framing the pedestrian lane
+    for (const sz of [-2.25, 2.25]) {
+      const border = new THREE.Mesh(new THREE.PlaneGeometry(track.roadWidth * 0.94, 0.28), zebraMat);
+      border.rotation.x = -Math.PI / 2;
+      border.position.set(0, 0.066, sz);
+      g.add(border);
+    }
+
+    // Pedestrian / Duck Crossing Diamond Signs on BOTH sides of the lane!
+    const signPoleMat = new THREE.MeshStandardMaterial({ color: 0x546E7A, roughness: 0.45 });
+    const signFaceMat = new THREE.MeshStandardMaterial({ map: crossingSignTex, roughness: 0.35 });
+    const signBackMat = new THREE.MeshStandardMaterial({ color: 0xCFD8DC, roughness: 0.5 });
+    for (const sx of [-1, 1]) {
+      const signGroup = new THREE.Group();
+      signGroup.position.set(sx * (halfW + 0.95), 0, 1.8);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.9, 10), signPoleMat);
+      pole.position.y = 1.45;
+      pole.castShadow = true;
+      signGroup.add(pole);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 1.18, 0.10),
+        [signBackMat, signBackMat, signBackMat, signBackMat, signFaceMat, signFaceMat]
+      );
+      board.position.y = 2.85;
+      board.rotation.z = Math.PI / 4; // Classic yellow diamond warning sign!
+      board.castShadow = true;
+      signGroup.add(board);
+      g.add(signGroup);
+    }
+
     // Duck family: mama + 3 baby ducklings
     const family = [1.32, 0.84, 0.78, 0.74].map((sc) => {
       const dk = makeDuckMesh(sc);
@@ -666,35 +684,6 @@ export function buildWorld(scene, track, simState) {
     }, undefined, () => {});
   };
   const lightRigs = (simState.roadEncounters?.lights || []).map((lt) => makeTrafficLightRig(lt));
-  loadRoadProp(artUrl('props/prop_traffic_light.glb'), (sceneObj) => {
-    const halfW = track.roadWidth * 0.5;
-    lightRigs.forEach((rig) => {
-      const m = sceneObj.clone(true);
-      m.position.set(halfW + 1.25, 0, 0);
-      m.scale.setScalar(1.15);
-      // Remove procedural post/arm/head, keep stopLine (child 0)
-      while (rig.group.children.length > 1) rig.group.remove(rig.group.children[1]);
-      rig.group.add(m);
-      rig.head = m;
-      const bindLens = (name, hex) => {
-        const obj = m.getObjectByName(name);
-        if (!obj) return null;
-        let mat = null;
-        obj.traverse((o) => {
-          if (o.isMesh && !mat) {
-            o.material = o.material.clone();
-            o.material.emissive = new THREE.Color(hex);
-            o.material.emissiveIntensity = 0.08;
-            mat = o.material;
-          }
-        });
-        return mat;
-      };
-      rig.redMat = bindLens('light_red', 0xFF3B30) || rig.redMat;
-      rig.yellowMat = bindLens('light_yellow', 0xFFD60A) || rig.yellowMat;
-      rig.greenMat = bindLens('light_green', 0x34C759) || rig.greenMat;
-    });
-  });
   const encInit = simState.roadEncounters || {};
   loadRoadProp(artUrl('props/prop_boost_pad.glb'), (sceneObj) => {
     for (const bp of (encInit.boostPads || [])) {
@@ -740,19 +729,6 @@ export function buildWorld(scene, track, simState) {
       host.add(m);
     });
   });
-  const helperRigs = (simState.roadEncounters?.helpers || []).map((h, i) => {
-    const fallback = makeRoadsideHelperRig(h, i);
-    loadRoadProp(artUrl('props/prop_wave_duck.glb'), (sceneObj) => {
-      const m = sceneObj.clone(true);
-      m.scale.setScalar(1.25);
-      while (fallback.bodyRoot.children.length) fallback.bodyRoot.remove(fallback.bodyRoot.children[0]);
-      fallback.bodyRoot.add(m);
-      fallback.duckHead = m.getObjectByName('head') || null;
-      fallback.armL = m.getObjectByName('wing_l') || fallback.armL;
-      fallback.armR = m.getObjectByName('wing_r') || fallback.armR;
-    });
-    return fallback;
-  });
 
   function updateEncounters(encounters, time) {
     if (!encounters) return;
@@ -779,9 +755,12 @@ export function buildWorld(scene, track, simState) {
       const lt = encounters.lights[i];
       const rig = lightRigs[i];
       if (!rig) continue;
-      rig.redMat.emissiveIntensity = lt.color === 'red' ? 2.4 : 0.08;
-      rig.yellowMat.emissiveIntensity = lt.color === 'yellow' ? 2.4 : 0.08;
-      rig.greenMat.emissiveIntensity = lt.color === 'green' ? 2.2 : 0.08;
+      rig.redMat.color.setHex(lt.color === 'red' ? 0xff2222 : 0x26181a);
+      rig.redMat.emissiveIntensity = lt.color === 'red' ? 2.8 : 0.03;
+      rig.yellowMat.color.setHex(lt.color === 'yellow' ? 0xffd000 : 0x262418);
+      rig.yellowMat.emissiveIntensity = lt.color === 'yellow' ? 2.6 : 0.03;
+      rig.greenMat.color.setHex(lt.color === 'green' ? 0x1ee858 : 0x16261c);
+      rig.greenMat.emissiveIntensity = lt.color === 'green' ? 2.5 : 0.03;
       rig.head.scale.setScalar(lt.color === 'red' ? 1.0 + Math.sin(time * 8) * 0.04 : 1.0);
     }
     // 2b. Poppable rainbow road balloons
@@ -793,28 +772,6 @@ export function buildWorld(scene, track, simState) {
       if (host.visible) {
         host.position.y = 0.05 + Math.sin(time * 3.5 + i * 1.4) * 0.14;
         host.rotation.z = Math.sin(time * 2.2 + i) * 0.08;
-      }
-    }
-    // 3. Roadside waving helpers
-    for (let i = 0; i < encounters.helpers.length; i++) {
-      const h = encounters.helpers[i];
-      const rig = helperRigs[i];
-      if (!rig) continue;
-      if (h.celebrating > 0) {
-        rig.bodyRoot.position.y = Math.abs(Math.sin(time * 10 + i)) * 0.85;
-        rig.bodyRoot.rotation.y = Math.sin(time * 8 + i) * 0.5;
-        rig.armL.rotation.z = -2.4 + Math.sin(time * 14) * 0.35;
-        rig.armR.rotation.z = 2.4 - Math.sin(time * 14) * 0.35;
-      } else if (h.waving > 0) {
-        rig.bodyRoot.position.y = Math.abs(Math.sin(time * 6 + i)) * 0.15;
-        rig.bodyRoot.rotation.y = 0;
-        rig.armL.rotation.z = -0.25;
-        rig.armR.rotation.z = 2.2 + Math.sin(time * 12) * 0.45;
-      } else {
-        rig.bodyRoot.position.y = Math.sin(time * 2.5 + i) * 0.04;
-        rig.bodyRoot.rotation.y = 0;
-        rig.armL.rotation.z = -0.2;
-        rig.armR.rotation.z = 0.2;
       }
     }
   }

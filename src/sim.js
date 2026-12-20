@@ -117,14 +117,7 @@ function buildRoadEncounters(track) {
     const { s, sp } = at(452 + (i - 1) * 1.4);
     return { id: i + 1, s, lane, x: sp.x + sp.rx * lane, z: sp.z + sp.rz * lane, heading: sp.heading, popped: false };
   });
-  const helpers = [500].map((sM, i) => {
-    const { s, sp } = at(sM);
-    const side = 1;
-    const off = track.roadWidth * 0.5 + 3.2;
-    const hx = sp.x + sp.rx * side * off;
-    const hz = sp.z + sp.rz * side * off;
-    return { id: i + 1, s, side, x: hx, z: hz, heading: Math.atan2(sp.x - hx, sp.z - hz), waving: 0, celebrating: 0, rewarded: false };
-  });
+  const helpers = [];
   return { boostPads, lights, puddles, ramps, ducks, balloons, helpers };
 }
 
@@ -428,21 +421,6 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
         emit({ type: 'balloon_pop', id: b.id, count: state.starCountCycle });
       }
     }
-
-    // 7. Roadside Wave Duck (s=500m): 14m honk/wave radius
-    for (const h of (enc.helpers || [])) {
-      if (h.waving > 0) h.waving = Math.max(0, h.waving - dt);
-      if (h.celebrating > 0) h.celebrating = Math.max(0, h.celebrating - dt);
-      const dist = Math.hypot(p.x - h.x, p.z - h.z);
-      if (dist < 18.0) h.waving = Math.max(h.waving, 0.85);
-      if (!h.rewarded && ((p.honking && dist < 16.0) || dist < 14.0)) {
-        h.rewarded = true;
-        h.celebrating = 2.5;
-        state.stars += 1;
-        state.starCountCycle = (state.starCountCycle % 10) + 1;
-        emit({ type: 'helper_wave', id: h.id, honked: p.honking, count: state.starCountCycle });
-      }
-    }
   }
   // Vertical jump physics (g = 14 m/s^2, Sim-verified ramp hang time) + smooth ramp/air pitch
   if (!p.onRamp && ((p.jumpY || 0) > 0 || (p.jumpVy || 0) > 0)) {
@@ -546,7 +524,6 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     if (state.roadEncounters) {
       for (const d of state.roadEncounters.ducks) { d.phase = 'idle'; d.progress = 0; d.quackBoost = false; d.rewarded = false; }
       for (const lt of state.roadEncounters.lights) { lt.color = 'green'; lt.timer = 0; lt.armed = true; lt.rewarded = false; }
-      for (const h of state.roadEncounters.helpers) { h.rewarded = false; }
       for (const b of (state.roadEncounters.balloons || [])) { b.popped = false; }
     }
     emit({ type: 'lap_complete', laps: state.laps });

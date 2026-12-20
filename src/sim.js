@@ -80,6 +80,75 @@ function buildRoadStars(track, count) {
   return stars;
 }
 
+function forwardTrackDist(fromS, toS, totalLength) {
+  let d = toS - fromS;
+  if (d < -totalLength * 0.5) d += totalLength;
+  if (d > totalLength * 0.5) d -= totalLength;
+  return d;
+}
+
+function buildRoadEncounters(track) {
+  const L = track.totalLength;
+  const ducks = [0.22, 0.68].map((frac, i) => {
+    const s = L * frac;
+    const sp = track.sampleAtDistance(s);
+    return {
+      id: i + 1,
+      s,
+      x: sp.x,
+      z: sp.z,
+      rx: sp.rx,
+      rz: sp.rz,
+      heading: sp.heading,
+      dir: i % 2 === 0 ? 1 : -1,
+      phase: 'idle',
+      progress: 0,
+      quackBoost: false,
+      rewarded: false,
+    };
+  });
+  const lights = [0.44, 0.86].map((frac, i) => {
+    const s = L * frac;
+    const sp = track.sampleAtDistance(s);
+    return {
+      id: i + 1,
+      s,
+      x: sp.x,
+      z: sp.z,
+      rx: sp.rx,
+      rz: sp.rz,
+      heading: sp.heading,
+      color: 'green',
+      timer: 0,
+      armed: true,
+      rewarded: false,
+    };
+  });
+  const helpers = [
+    { frac: 0.12, side: 1 },
+    { frac: 0.55, side: -1 },
+    { frac: 0.78, side: 1 },
+  ].map((spec, i) => {
+    const s = L * spec.frac;
+    const sp = track.sampleAtDistance(s);
+    const off = track.roadWidth * 0.5 + 3.4;
+    const hx = sp.x + sp.rx * spec.side * off;
+    const hz = sp.z + sp.rz * spec.side * off;
+    return {
+      id: i + 1,
+      s,
+      side: spec.side,
+      x: hx,
+      z: hz,
+      heading: Math.atan2(sp.x - hx, sp.z - hz),
+      waving: 0,
+      celebrating: 0,
+      rewarded: false,
+    };
+  });
+  return { ducks, lights, helpers };
+}
+
 export function applyTuning(state, { wheelSize, engineTier } = {}) {
   if (wheelSize && WHEEL_TUNING[wheelSize]) state.tuning.wheelSize = wheelSize;
   if (engineTier && ENGINE_TUNING[engineTier]) state.tuning.engineTier = Number(engineTier);
@@ -110,6 +179,8 @@ export function createSimState(track, configOverrides = {}) {
     guideEnabled: true,
     autoCruise: false,
     roadStars: buildRoadStars(track, cfg.starCount),
+    roadEncounters: buildRoadEncounters(track),
+    events: [],
     player: {
       x: start.x,
       z: start.z,
@@ -151,6 +222,9 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
 
   state.time += dt;
   state.lastEvent = null;
+  if (!state.events) state.events = [];
+  state.events.length = 0;
+  const emit = (ev) => { state.lastEvent = ev; state.events.push(ev); };
 
   const rawSteer = clamp(input.steer ?? 0, -1, 1);
   const throttle = clamp(input.throttle ?? 0, 0, 1);
@@ -187,7 +261,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       f.timer = 1.4;
       f.offroadTime = 0;
       fairyPull = true;
-      state.lastEvent = { type: 'fairy_rescue_start' };
+      emit({ type: 'fairy_rescue_start' });
     }
   } else {
     f.offroadTime = Math.max(0, f.offroadTime - dt * 2.0);
@@ -214,6 +288,88 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   if (!p.onRoad && p.speed > cfg.offroadMaxSpeed) {
     p.speed = Math.max(cfg.offroadMaxSpeed, p.speed - 5.0 * dt);
   }
+
+  // Phase 2 Road Play: polite auto-yield for crossing ducklings & red traffic lights (zero punishment!)
+  let yieldActive = false;
+  if (state.roadEncounters) {
+    const L = track.totalLength;
+    for (const d of state.roadEncounters.ducks) {
+      const ahead = forwardTrackDist(closest.s, d.s, L);
+      if (d.phase === 'idle' && ahead >= 3.0 && ahead <= 24.0 && p.speed > 0.5) {
+        d.phase = 'crossing';
+        d.progress = 0.22;
+        d.quackBoost = false;
+        emit({ type: 'ducks_crossing', id: d.id });
+      }
+      if (d.phase === 'crossing') {
+        if (p.honking && ahead >= -2.0 && ahead <= 22.0 && !d.quackBoost) {
+          d.quackBoost = true;
+          emit({ type: 'ducks_honk_boost', id: d.id });
+        }
+        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.78 : 0.52));
+        if (d.progress < 0.85 && ahead >= 1.5 && ahead <= 12.5) {
+          yieldActive = true;
+          const cap = Math.max(0, (ahead - 3.5) * 0.85);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 16.0 * dt);
+        }
+        if (d.progress >= 1) {
+          d.phase = 'cleared';
+          if (!d.rewarded) {
+            d.rewarded = true;
+            state.stars += 1;
+            state.starCountCycle = (state.starCountCycle % 10) + 1;
+            emit({ type: 'ducks_cleared', id: d.id, honked: d.quackBoost, count: state.starCountCycle });
+          }
+        }
+      }
+    }
+    for (const lt of state.roadEncounters.lights) {
+      const ahead = forwardTrackDist(closest.s, lt.s, L);
+      if (lt.armed && ahead >= 4.0 && ahead <= 23.0 && p.speed > 0.5) {
+        lt.armed = false;
+        lt.color = 'red';
+        lt.timer = 1.95;
+        emit({ type: 'traffic_red', id: lt.id });
+      }
+      if (lt.color === 'red' || lt.color === 'yellow') {
+        const stoppedOrBraking = brake > 0.1 || p.speed < 1.5;
+        lt.timer -= dt * (stoppedOrBraking ? 1.35 : 1.0);
+        if (lt.color === 'red' && lt.timer <= 0.45) {
+          lt.color = 'yellow';
+        }
+        if (ahead >= 1.5 && ahead <= 12.5) {
+          yieldActive = true;
+          const cap = Math.max(0, (ahead - 3.2) * 0.85);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 16.0 * dt);
+        }
+        if (lt.timer <= 0) {
+          lt.color = 'green';
+          lt.timer = 0;
+          if (!lt.rewarded) {
+            lt.rewarded = true;
+            state.stars += 1;
+            state.starCountCycle = (state.starCountCycle % 10) + 1;
+            p.speed = Math.max(p.speed, Math.min(cfg.maxSpeed, 7.2));
+            emit({ type: 'traffic_green', id: lt.id, count: state.starCountCycle });
+          }
+        }
+      }
+    }
+    for (const h of state.roadEncounters.helpers) {
+      if (h.waving > 0) h.waving = Math.max(0, h.waving - dt);
+      if (h.celebrating > 0) h.celebrating = Math.max(0, h.celebrating - dt);
+      const dist = Math.hypot(p.x - h.x, p.z - h.z);
+      if (dist < 17.0) h.waving = Math.max(h.waving, 0.85);
+      if (!h.rewarded && ((p.honking && dist < 21.0) || dist < 11.5)) {
+        h.rewarded = true;
+        h.celebrating = 2.4;
+        state.stars += 1;
+        state.starCountCycle = (state.starCountCycle % 10) + 1;
+        emit({ type: 'helper_wave', id: h.id, honked: p.honking, count: state.starCountCycle });
+      }
+    }
+  }
+  p.yielding = yieldActive;
 
   const speedFactor = clamp(p.speed / 4.5, 0, 1);
   const playerTurn = fairyPull ? 0 : (-p.steer * cfg.maxSteerRate * speedFactor);
@@ -285,7 +441,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       st.collected = true;
       state.stars += 1;
       state.starCountCycle = (state.starCountCycle % 10) + 1;
-      state.lastEvent = { type: 'star_collected', count: state.starCountCycle };
+      emit({ type: 'star_collected', count: state.starCountCycle });
       break;
     }
   }
@@ -299,7 +455,12 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     state.laps += 1;
     state.stars += 3;
     for (const st of state.roadStars) st.collected = false;
-    state.lastEvent = { type: 'lap_complete', laps: state.laps };
+    if (state.roadEncounters) {
+      for (const d of state.roadEncounters.ducks) { d.phase = 'idle'; d.progress = 0; d.quackBoost = false; d.rewarded = false; }
+      for (const lt of state.roadEncounters.lights) { lt.color = 'green'; lt.timer = 0; lt.armed = true; lt.rewarded = false; }
+      for (const h of state.roadEncounters.helpers) { h.rewarded = false; }
+    }
+    emit({ type: 'lap_complete', laps: state.laps });
   }
 
   // Guide Car adaptive pacing + turn indicator lookahead

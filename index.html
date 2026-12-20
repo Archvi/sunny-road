@@ -767,6 +767,35 @@
       .hood-slot, .hood-part-btn { width: 46px; height: 46px; border-radius: 13px; }
       .hood-slot img, .hood-part-btn img { width: 34px; height: 34px; }
     }
+    #road-event-pill {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 74px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.94);
+      z-index: 24;
+      pointer-events: none;
+      opacity: 0;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.94);
+      color: #1f2937;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 0.01em;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22), 0 0 0 3px #ffd93d;
+      white-space: nowrap;
+      transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #road-event-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+    #road-event-pill.tone-red { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22), 0 0 0 3px #ff4d4f; }
+    #road-event-pill.tone-green { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22), 0 0 0 3px #34c759; }
+    body.garage-open #road-event-pill, body.char-select-active #road-event-pill { display: none !important; }
+    @media (max-height: 440px) {
+      #road-event-pill { top: calc(env(safe-area-inset-top, 0px) + 58px); font-size: 14px; padding: 6px 14px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -812,6 +841,7 @@
     <img id="turn-banner-img" src="./art/textures/turn_arrow_left.png" alt="Turn" />
   </div>
 
+  <div id="road-event-pill" aria-live="polite"></div>
   <div id="hud">
     <div class="hud-top">
       <div class="hud-left">
@@ -917,12 +947,12 @@
       </div>
       <div class="tray-divider"></div>
       <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img src="./art/textures/ui_driver_bear.png?v=32" alt="Bear" /></button>
-        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img src="./art/textures/ui_driver_bunny.png?v=32" alt="Bunny" /></button>
-        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="./art/textures/ui_driver_dino.png?v=32" alt="Dino" /></button>
-      <button class="choice-btn" data-driver="driver_cat" title="Cat"><img src="./art/textures/ui_driver_cat.png?v=32" alt="Cat" /></button>
-      <button class="choice-btn" data-driver="driver_panda" title="Panda"><img src="./art/textures/ui_driver_panda.png?v=32" alt="Panda" /></button>
-      <button class="choice-btn" data-driver="driver_robot" title="Robot"><img src="./art/textures/ui_driver_robot.png?v=32" alt="Robot" /></button>
+        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img src="./art/textures/ui_driver_bear.png?v=33" alt="Bear" /></button>
+        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img src="./art/textures/ui_driver_bunny.png?v=33" alt="Bunny" /></button>
+        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="./art/textures/ui_driver_dino.png?v=33" alt="Dino" /></button>
+      <button class="choice-btn" data-driver="driver_cat" title="Cat"><img src="./art/textures/ui_driver_cat.png?v=33" alt="Cat" /></button>
+      <button class="choice-btn" data-driver="driver_panda" title="Panda"><img src="./art/textures/ui_driver_panda.png?v=33" alt="Panda" /></button>
+      <button class="choice-btn" data-driver="driver_robot" title="Robot"><img src="./art/textures/ui_driver_robot.png?v=33" alt="Robot" /></button>
       </div>
       <div class="tray-divider"></div>
       <div id="topper-row" style="display:flex;gap:8px;align-items:center;">
@@ -1008,7 +1038,7 @@
       <div class="roster-sidebar">
         <div class="roster-header">
           <div class="roster-selected-slot">
-            <img id="roster-slot-img" src="./art/textures/ui_driver_bear.png?v=32" alt="Selected Driver" />
+            <img id="roster-slot-img" src="./art/textures/ui_driver_bear.png?v=33" alt="Selected Driver" />
           </div>
           <div class="roster-title-col">
             <span class="roster-kicker">Sunny Road</span>
@@ -1018,27 +1048,27 @@
 
         <div class="roster-grid-panel" role="listbox" aria-label="Choose Your Driver">
           <button class="driver-pick-card active" data-pick-driver="driver_bear" aria-label="Bear Driver">
-            <img src="./art/textures/ui_driver_bear.png?v=32" alt="Bear" />
+            <img src="./art/textures/ui_driver_bear.png?v=33" alt="Bear" />
             <span>Bear</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
-            <img src="./art/textures/ui_driver_bunny.png?v=32" alt="Bunny" />
+            <img src="./art/textures/ui_driver_bunny.png?v=33" alt="Bunny" />
             <span>Bunny</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
-            <img src="./art/textures/ui_driver_dino.png?v=32" alt="Dino" />
+            <img src="./art/textures/ui_driver_dino.png?v=33" alt="Dino" />
             <span>Dino</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_cat" aria-label="Cat Driver">
-            <img src="./art/textures/ui_driver_cat.png?v=32" alt="Cat" />
+            <img src="./art/textures/ui_driver_cat.png?v=33" alt="Cat" />
             <span>Cat</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_panda" aria-label="Panda Driver">
-            <img src="./art/textures/ui_driver_panda.png?v=32" alt="Panda" />
+            <img src="./art/textures/ui_driver_panda.png?v=33" alt="Panda" />
             <span>Panda</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_robot" aria-label="Robot Driver">
-            <img src="./art/textures/ui_driver_robot.png?v=32" alt="Robot" />
+            <img src="./art/textures/ui_driver_robot.png?v=33" alt="Robot" />
             <span>Robot</span>
           </button>
         </div>
@@ -1067,6 +1097,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=32"></script>
+  <script type="module" src="./src/game.js?v=33"></script>
 </body>
 </html>

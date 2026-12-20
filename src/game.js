@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createTrack } from './track.js?v=32';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=32';
+import { createTrack } from './track.js?v=33';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=33';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -12,10 +12,10 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=32';
-import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=32';
-import { buildWorld, THEMES } from './worldBuilder.js?v=32';
-import { createAudio } from './audio.js?v=32';
+} from './carBuilder.js?v=33';
+import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=33';
+import { buildWorld, THEMES } from './worldBuilder.js?v=33';
+import { createAudio } from './audio.js?v=33';
 
 const params = new URLSearchParams(location.search);
 const startOverlayEarly = document.getElementById('start-overlay');
@@ -64,8 +64,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('./art/car_player.glb?v=32', 'player', PALETTE.playerRed),
-  loadCarOrFallback('./art/car_guide.glb?v=32', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('./art/car_player.glb?v=33', 'player', PALETTE.playerRed),
+  loadCarOrFallback('./art/car_guide.glb?v=33', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -124,6 +124,15 @@ let localTiltSteer = null;
 
 // --- UI References ---
 const starCountEl = document.getElementById('star-count');
+const roadEventPill = document.getElementById('road-event-pill');
+let roadEventTimer = null;
+function showRoadEvent(text, tone = '') {
+  if (!roadEventPill || garageOpen) return;
+  roadEventPill.textContent = text;
+  roadEventPill.className = 'show' + (tone ? ' tone-' + tone : '');
+  clearTimeout(roadEventTimer);
+  roadEventTimer = setTimeout(() => { roadEventPill.className = ''; }, 2300);
+}
 const turnBanner = document.getElementById('turn-banner');
 const turnBannerImg = document.getElementById('turn-banner-img');
 const startOverlay = document.getElementById('start-overlay');
@@ -1040,12 +1049,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=32',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=32', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=32',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=32',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=32', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=32', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=33',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=33', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=33',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=33',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=33', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=33', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1230,6 +1239,19 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((b) => {
 applyTheme(savedBuild.theme || currentTheme, false);
 applyCameraMode(cameraMode, false);
 if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); const t = params.get('tab'); if (t) setGarageTab(t); if (params.get('hood') === '1' && hoodFixTray) hoodFixTray.classList.add('open'); }
+const qaEnc = params.get('encounter');
+if (qaEnc && sim.roadEncounters) {
+  let targetS = null;
+  if (qaEnc === 'ducks' && sim.roadEncounters.ducks[0]) targetS = Math.max(0, sim.roadEncounters.ducks[0].s - 10);
+  if (qaEnc === 'light' && sim.roadEncounters.lights[0]) targetS = Math.max(0, sim.roadEncounters.lights[0].s - 12);
+  if (qaEnc === 'helper' && sim.roadEncounters.helpers[0]) targetS = Math.max(0, sim.roadEncounters.helpers[0].s - 10);
+  if (targetS !== null) {
+    const sp = track.sampleAtDistance(targetS);
+    sim.player.x = sp.x; sim.player.z = sp.z; sim.player.heading = sp.heading; sim.player.trackS = targetS; sim.player.speed = 6.5;
+    const gsp = track.sampleAtDistance(track.wrapS(targetS + 14));
+    sim.guide.x = gsp.x; sim.guide.z = gsp.z; sim.guide.heading = gsp.heading; sim.guide.trackS = track.wrapS(targetS + 14);
+  }
+}
 if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); if (earlyStarted) enableLocalTilt(); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)
@@ -1513,17 +1535,47 @@ function animate(now) {
     if (dbgPerm) dbgPerm.textContent = motionPermissionState;
   }
 
-  if (sim.lastEvent) {
-    if (sim.lastEvent.type === 'star_collected') {
-      starCountEl.textContent = `${sim.lastEvent.count} / 10`;
-      audio.playStarChime(sim.lastEvent.count); recordSkill(`Counting 1-${Math.max(sim.lastEvent.count, 1)}`);
+  const stepEvents = (sim.events && sim.events.length) ? sim.events : (sim.lastEvent ? [sim.lastEvent] : []);
+  for (const ev of stepEvents) {
+    if (ev.type === 'star_collected') {
+      starCountEl.textContent = `${ev.count} / 10`;
+      audio.playStarChime(ev.count); recordSkill(`Counting 1-${Math.max(ev.count, 1)}`);
       if (mountedDriver) mountedDriver.cheerTimer = 1.4;
-    } else if (sim.lastEvent.type === 'fairy_rescue_start') {
+    } else if (ev.type === 'fairy_rescue_start') {
       audio.playFairyChime();
       if (mountedDriver) mountedDriver.cheerTimer = 1.4;
-    } else if (sim.lastEvent.type === 'lap_complete') {
+    } else if (ev.type === 'lap_complete') {
       audio.playLapChime();
+      showRoadEvent(`🏁 Lap ${ev.laps} Complete! +3 ⭐`, 'green');
       if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+    } else if (ev.type === 'ducks_crossing') {
+      showRoadEvent('🦆 Ducklings Crossing — Wait!');
+      audio.playPop?.();
+    } else if (ev.type === 'ducks_honk_boost') {
+      showRoadEvent('🦆 Quack! Happy Ducklings!');
+      carBounceVel = Math.max(carBounceVel, 2.2);
+    } else if (ev.type === 'ducks_cleared') {
+      starCountEl.textContent = `${ev.count} / 10`;
+      audio.playStarChime(ev.count);
+      showRoadEvent('🦆 Thanks for Waiting! +1 ⭐', 'green');
+      if (mountedDriver) mountedDriver.cheerTimer = 1.5;
+      recordSkill('Kindness & Waiting');
+    } else if (ev.type === 'traffic_red') {
+      showRoadEvent('🔴 Red Light — Stop!', 'red');
+      audio.playPop?.();
+    } else if (ev.type === 'traffic_green') {
+      starCountEl.textContent = `${ev.count} / 10`;
+      audio.playStarChime(ev.count);
+      showRoadEvent('🟢 Green Light — GO! +1 ⭐', 'green');
+      carBounceVel = Math.max(carBounceVel, 2.6);
+      if (mountedDriver) mountedDriver.cheerTimer = 1.5;
+      recordSkill('Red Light / Green Light');
+    } else if (ev.type === 'helper_wave') {
+      starCountEl.textContent = `${ev.count} / 10`;
+      audio.playStarChime(ev.count);
+      showRoadEvent(ev.honked ? '👋 Honk! Helper Cheered! +1 ⭐' : '👋 Roadside Friend Waved! +1 ⭐', 'green');
+      if (mountedDriver) mountedDriver.cheerTimer = 1.5;
+      recordSkill('Friendly Waves');
     }
   }
 
@@ -1618,6 +1670,7 @@ function animate(now) {
   updateMountedCharacter(mountedDriver, { steer: sim.player.steer, speed: sim.player.speed, time: sim.time, dt });
   updateMountedCharacter(mountedTopper, { steer: sim.player.steer, speed: sim.player.speed, time: sim.time, dt });
   world.updateStars(sim.roadStars, sim.time);
+  world.updateEncounters?.(sim.roadEncounters, sim.time);
 
   // Animate 3D Sparkle Fairy Elf swooping beside the car during off-road rescue
   const fairyActive = Boolean(sim.player.fairy && sim.player.fairy.active && !garageOpen);

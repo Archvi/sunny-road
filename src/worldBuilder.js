@@ -467,6 +467,251 @@ export function buildWorld(scene, track, simState) {
     populateProps(t.id);
   }
 
+  // Phase 2 Road Play 3D Encounters: Waddling Ducklings, Friendly Traffic Lights, Waving Roadside Helpers
+  const encounterGroup = new THREE.Group();
+  scene.add(encounterGroup);
+
+  function makeDuckMesh(scale = 1) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.35 });
+    const billMat = new THREE.MeshStandardMaterial({ color: 0xFF7B00, roughness: 0.4 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1A1A2E, roughness: 0.12 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), bodyMat);
+    body.scale.set(1.0, 0.85, 1.22);
+    body.position.set(0, 0.42, 0);
+    body.castShadow = true;
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 12), bodyMat);
+    head.position.set(0, 0.86, 0.24);
+    head.castShadow = true;
+    g.add(head);
+    const bill = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 10), billMat);
+    bill.rotation.x = Math.PI / 2;
+    bill.position.set(0, 0.82, 0.56);
+    g.add(bill);
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+      eye.position.set(sx * 0.13, 0.92, 0.47);
+      g.add(eye);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.22), billMat);
+      foot.position.set(sx * 0.15, 0.05, 0.04);
+      g.add(foot);
+    }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 8), bodyMat);
+    tail.rotation.x = -0.7;
+    tail.position.set(0, 0.56, -0.46);
+    g.add(tail);
+    g.scale.setScalar(scale);
+    return g;
+  }
+
+  function makeTrafficLightRig(lt) {
+    const g = new THREE.Group();
+    g.position.set(lt.x, 0, lt.z);
+    g.rotation.y = lt.heading;
+    const halfW = track.roadWidth * 0.5;
+    // White stop line painted across the road right before the light
+    const stopLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(track.roadWidth * 0.92, 0.65),
+      new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.88 })
+    );
+    stopLine.rotation.x = -Math.PI / 2;
+    stopLine.position.set(0, 0.065, 2.2);
+    g.add(stopLine);
+
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x455A64, roughness: 0.45 });
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.4 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.4 });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 5.4, 12), poleMat);
+    post.position.set(halfW + 1.25, 2.7, 0);
+    post.castShadow = true;
+    g.add(post);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.6, 10), poleMat);
+    arm.rotation.z = Math.PI / 2;
+    arm.position.set(halfW - 0.35, 5.05, 0);
+    arm.castShadow = true;
+    g.add(arm);
+
+    const head = new THREE.Group();
+    head.position.set(halfW - 1.55, 4.35, 0);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.65, 0.85), boxMat);
+    housing.castShadow = true;
+    head.add(housing);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.22, 0.98), trimMat);
+    cap.position.y = 1.38;
+    head.add(cap);
+
+    const makeLens = (y, hex) => {
+      const mat = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.1, roughness: 0.2 });
+      const front = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), mat);
+      front.scale.set(1, 1, 0.45);
+      front.position.set(0, y, 0.40);
+      head.add(front);
+      const back = front.clone();
+      back.position.z = -0.40;
+      head.add(back);
+      return mat;
+    };
+    const redMat = makeLens(0.75, 0xFF3B30);
+    const yellowMat = makeLens(0.0, 0xFFCC00);
+    const greenMat = makeLens(-0.75, 0x34C759);
+    g.add(head);
+    encounterGroup.add(g);
+    return { group: g, head, redMat, yellowMat, greenMat };
+  }
+
+  function makeRoadsideHelperRig(h, idx) {
+    const g = new THREE.Group();
+    g.position.set(h.x, 0, h.z);
+    g.rotation.y = h.heading;
+    const matColors = [0x4ECDC4, 0xFF6B8B, 0xFFA94D];
+    const shirtHex = matColors[idx % matColors.length];
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.25, 0.12, 18),
+      new THREE.MeshStandardMaterial({ color: 0xFFF3BF, roughness: 0.6 })
+    );
+    pad.position.y = 0.06;
+    g.add(pad);
+
+    const bodyRoot = new THREE.Group();
+    g.add(bodyRoot);
+    const torso = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.46, 0.58, 8, 14),
+      new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.4 })
+    );
+    torso.position.y = 0.85;
+    torso.castShadow = true;
+    bodyRoot.add(torso);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 16, 14),
+      new THREE.MeshStandardMaterial({ color: 0xFFE0B2, roughness: 0.42 })
+    );
+    head.position.y = 1.66;
+    head.castShadow = true;
+    bodyRoot.add(head);
+
+    const hat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.52, 0.24, 16),
+      new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.4 })
+    );
+    hat.position.y = 2.04;
+    bodyRoot.add(hat);
+
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1A1A2E, roughness: 0.15 });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xFF8FA3, roughness: 0.5 });
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+      eye.position.set(sx * 0.16, 1.72, 0.40);
+      bodyRoot.add(eye);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), cheekMat);
+      cheek.scale.set(1.2, 0.7, 0.4);
+      cheek.position.set(sx * 0.26, 1.58, 0.36);
+      bodyRoot.add(cheek);
+    }
+
+    const armMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.4 });
+    const armL = new THREE.Group();
+    armL.position.set(-0.52, 1.12, 0);
+    const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.48, 6, 10), armMat);
+    armLMesh.position.set(0, -0.22, 0);
+    armL.add(armLMesh);
+    bodyRoot.add(armL);
+
+    const armR = new THREE.Group();
+    armR.position.set(0.52, 1.12, 0);
+    const armRMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.48, 6, 10), armMat);
+    armRMesh.position.set(0, -0.22, 0);
+    armR.add(armRMesh);
+    bodyRoot.add(armR);
+
+    encounterGroup.add(g);
+    return { group: g, bodyRoot, armL, armR };
+  }
+
+  const duckRigs = (simState.roadEncounters?.ducks || []).map((d) => {
+    const g = new THREE.Group();
+    g.position.set(d.x, 0, d.z);
+    g.rotation.y = d.heading;
+    const halfW = track.roadWidth * 0.5;
+    // Cheerful yellow/white crosswalk stripes
+    for (let i = -3; i <= 3; i++) {
+      const stripe = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.75, 2.3),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFFF9DB : 0xFFE066, transparent: true, opacity: 0.9 })
+      );
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(i * 1.32, 0.062, 0);
+      g.add(stripe);
+    }
+    // Duck family: mama + 3 baby ducklings
+    const family = [1.32, 0.84, 0.78, 0.74].map((sc) => {
+      const dk = makeDuckMesh(sc);
+      dk.rotation.y = d.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(dk);
+      return dk;
+    });
+    encounterGroup.add(g);
+    return { group: g, family, halfW };
+  });
+
+  const lightRigs = (simState.roadEncounters?.lights || []).map((lt) => makeTrafficLightRig(lt));
+  const helperRigs = (simState.roadEncounters?.helpers || []).map((h, i) => makeRoadsideHelperRig(h, i));
+
+  function updateEncounters(encounters, time) {
+    if (!encounters) return;
+    // 1. Waddling ducklings
+    for (let i = 0; i < encounters.ducks.length; i++) {
+      const d = encounters.ducks[i];
+      const rig = duckRigs[i];
+      if (!rig) continue;
+      const span = rig.halfW + 3.2;
+      const leadX = (d.progress * 2 - 1) * span * d.dir;
+      const waddleSpeed = d.quackBoost ? 16 : 9;
+      for (let k = 0; k < rig.family.length; k++) {
+        const dk = rig.family[k];
+        const lag = k === 0 ? 0 : 1.05 + (k - 1) * 0.78;
+        const x = d.phase === 'idle' ? (-span * d.dir - lag * d.dir) : (leadX - lag * d.dir);
+        dk.position.x = x;
+        const active = d.phase === 'crossing';
+        dk.position.y = active ? Math.abs(Math.sin(time * waddleSpeed + k * 0.9)) * (d.quackBoost ? 0.45 : 0.16) : 0;
+        dk.rotation.z = active ? Math.sin(time * waddleSpeed + k * 0.9) * 0.18 : 0;
+      }
+    }
+    // 2. Friendly traffic lights
+    for (let i = 0; i < encounters.lights.length; i++) {
+      const lt = encounters.lights[i];
+      const rig = lightRigs[i];
+      if (!rig) continue;
+      rig.redMat.emissiveIntensity = lt.color === 'red' ? 2.4 : 0.08;
+      rig.yellowMat.emissiveIntensity = lt.color === 'yellow' ? 2.4 : 0.08;
+      rig.greenMat.emissiveIntensity = lt.color === 'green' ? 2.2 : 0.08;
+      rig.head.scale.setScalar(lt.color === 'red' ? 1.0 + Math.sin(time * 8) * 0.04 : 1.0);
+    }
+    // 3. Roadside waving helpers
+    for (let i = 0; i < encounters.helpers.length; i++) {
+      const h = encounters.helpers[i];
+      const rig = helperRigs[i];
+      if (!rig) continue;
+      if (h.celebrating > 0) {
+        rig.bodyRoot.position.y = Math.abs(Math.sin(time * 10 + i)) * 0.85;
+        rig.bodyRoot.rotation.y = Math.sin(time * 8 + i) * 0.5;
+        rig.armL.rotation.z = -2.4 + Math.sin(time * 14) * 0.35;
+        rig.armR.rotation.z = 2.4 - Math.sin(time * 14) * 0.35;
+      } else if (h.waving > 0) {
+        rig.bodyRoot.position.y = Math.abs(Math.sin(time * 6 + i)) * 0.15;
+        rig.bodyRoot.rotation.y = 0;
+        rig.armL.rotation.z = -0.25;
+        rig.armR.rotation.z = 2.2 + Math.sin(time * 12) * 0.45;
+      } else {
+        rig.bodyRoot.position.y = Math.sin(time * 2.5 + i) * 0.04;
+        rig.bodyRoot.rotation.y = 0;
+        rig.armL.rotation.z = -0.2;
+        rig.armR.rotation.z = 0.2;
+      }
+    }
+  }
+
   function updateStars(roadStars, time) {
     for (let i = 0; i < roadStars.length; i++) {
       const m = starMeshes[i];
@@ -479,5 +724,5 @@ export function buildWorld(scene, track, simState) {
 
   setTheme('countryside');
 
-  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars };
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters };
 }

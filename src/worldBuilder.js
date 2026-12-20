@@ -375,7 +375,7 @@ export function buildWorld(scene, track, simState) {
 
   const decals = {};
   for (const name of ['star', 'heart', 'circle', 'triangle', 'lightning']) {
-    const t = texLoader.load(`./art/textures/decal_${name}.png`);
+    const t = texLoader.load(`/art/textures/decal_${name}.png`);
     t.colorSpace = THREE.SRGBColorSpace;
     decals[name] = t;
   }

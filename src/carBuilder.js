@@ -357,12 +357,14 @@ export function setCarWheelSize(rig, wheelSize = 'medium') {
   const scaleMap = { small: 0.79, medium: 1.0, big: 1.28 };
   const s = scaleMap[wheelSize] ?? 1.0;
   const deltaY = rig.baseWheelR * (s - 1.0);
+  rig.wheelScaleBase = s;
   for (const [k, w] of Object.entries(rig.wheels)) {
     if (!w) continue;
     w.scale.setScalar(s);
     w.position.y = (rig.wheelBaseY[k] ?? rig.baseWheelR) + deltaY;
   }
   if (rig.chassisGroup) {
+    rig.chassisBaseY = deltaY;
     rig.chassisGroup.position.y = deltaY;
   }
 }
@@ -397,7 +399,7 @@ export function attachGuideTurnArrows(rig, texLeft, texRight) {
   rig.turnSprites = { left, right };
 }
 
-export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none', blinkOn = false, dashTurnSignal = 'none', dashBlinkOn = false, time = 0, throttle = 0, brake = 0, bounce = 0 }) {
+export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none', blinkOn = false, dashTurnSignal = 'none', dashBlinkOn = false, time = 0, throttle = 0, brake = 0, bounce = 0, wheelSquash = 0, partDrop = 0 }) {
   const steerRad = -steer * 0.45;
   if (rig.wheels.fl) {
     rig.wheels.fl.rotation.y = steerRad;
@@ -421,6 +423,29 @@ export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none
     rig.chassisGroup.rotation.x = rig.pitchCur;
     const baseY = rig.chassisBaseY != null ? rig.chassisBaseY : (rig.chassisBaseY = rig.chassisGroup.position.y);
     rig.chassisGroup.position.y = baseY + bounce;
+  }
+  const baseS = rig.wheelScaleBase ?? 1.0;
+  if (Math.abs(wheelSquash) > 0.002) {
+    const sx = baseS * (1 + wheelSquash * 0.22);
+    const sy = baseS * (1 - wheelSquash * 0.18);
+    const sz = baseS * (1 + wheelSquash * 0.22);
+    for (const w of Object.values(rig.wheels)) {
+      if (w) w.scale.set(sx, sy, sz);
+    }
+    rig._hadWheelSquash = true;
+  } else if (rig._hadWheelSquash) {
+    for (const w of Object.values(rig.wheels)) {
+      if (w) w.scale.setScalar(baseS);
+    }
+    rig._hadWheelSquash = false;
+  }
+  if (rig.roofAnchor) {
+    if (rig.roofBaseY == null) rig.roofBaseY = rig.roofAnchor.position.y;
+    rig.roofAnchor.position.y = rig.roofBaseY + partDrop;
+  }
+  if (rig.seatAnchor) {
+    if (rig.seatBaseY == null) rig.seatBaseY = rig.seatAnchor.position.y;
+    rig.seatAnchor.position.y = rig.seatBaseY + partDrop * 0.65;
   }
   if (rig.taillights && rig.taillights.length) {
     const braking = brake > 0.05;

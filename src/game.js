@@ -171,12 +171,51 @@ function applyCameraMode(mode, speakIt = false) {
 // === Full-Screen App Store Kids Garage + Progressive Dirt ===
 let activeGarageTab = 'wash';
 let washScrub = 0;
-let turboMashes = 0;
+let pumpTaps = 0;
+let chargeTaps = 0;
+let hoodSnapped = new Set();
+let checkupAllCelebrated = false;
+const checkupDone = { wash: false, air: false, charge: false };
+let wheelSquash = 0;
+let wheelSquashVel = 0;
+let partDrop = 0;
+let garageOrbitOffset = 0;
+let garageOrbitVel = 0;
 let hintTimer = null;
 const hintHand = document.getElementById('garage-hint-hand');
 const btnRinseHose = document.getElementById('btn-rinse-hose');
 const btnSplashMud = document.getElementById('btn-splash-mud');
-const btnTurboMash = document.getElementById('btn-turbo-mash');
+const btnTirePump = document.getElementById('btn-tire-pump');
+const btnSolarCharge = document.getElementById('btn-solar-charge');
+const btnHoodFix = document.getElementById('btn-hood-fix');
+const pumpLabel = document.getElementById('pump-label');
+const chargeLabel = document.getElementById('charge-label');
+const hoodLabel = document.getElementById('hood-label');
+const hoodFixTray = document.getElementById('hood-fix-tray');
+const btnHoodClose = document.getElementById('btn-hood-close');
+
+function markCheckup(key) {
+  checkupDone[key] = true;
+  const el = document.getElementById(`badge-${key}`);
+  if (el) el.classList.add('done');
+  if (!checkupAllCelebrated && checkupDone.wash && checkupDone.air && checkupDone.charge) {
+    checkupAllCelebrated = true;
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.36;
+    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => spawnSplatter(cx, cy, c, 8));
+    audio.playLapChime();
+    hopCar(0.44);
+  }
+}
+
+function triggerPartSnap() {
+  partDrop = 0.65;
+  hopCar(0.28);
+}
+
+function closeHoodTray() {
+  if (hoodFixTray) hoodFixTray.classList.remove('open');
+}
 const washDots = [
   document.getElementById('wash-dot-1'),
   document.getElementById('wash-dot-2'),
@@ -208,6 +247,7 @@ function updateWashUI() {
 
 function setGarageTab(tab) {
   activeGarageTab = tab;
+  if (tab !== 'turbo') closeHoodTray();
   document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
   if (tab === 'wash') {
@@ -223,8 +263,6 @@ function setGarageTab(tab) {
     activeMiniGame = null;
   } else if (tab === 'turbo') {
     activeMiniGame = null;
-    turboMashes = 0;
-    if (btnTurboMash) btnTurboMash.textContent = '⚡ TURBO! (0/3)';
   } else {
     activeMiniGame = null;
   }
@@ -240,6 +278,8 @@ function setGarageOpen(open) {
   if (!open) {
     activeMiniGame = null;
     isRubbingCar = false;
+    isSpinningCar = false;
+    closeHoodTray();
     hideHintHand();
   } else {
     setGarageTab(sim.player.dirt >= 0.25 ? 'wash' : activeGarageTab);
@@ -374,6 +414,7 @@ if (btnRinseHose) {
     spawnBubbles(cx, cy, 24);
     spawnSplatter(cx, cy, 0x4CC9F0, 22);
     spawnSplatter(cx, cy, 0xFFF7AE, 14);
+    markCheckup('wash');
     recordSkill('Sequencing & Care (Car Wash)');
   });
 }
@@ -393,33 +434,112 @@ if (btnSplashMud) {
   });
 }
 
-// 3-Mash Turbo Launch -> GO DRIVE!
-if (btnTurboMash) {
-  btnTurboMash.addEventListener('click', () => {
+// Phase 1.5: Squishy Tire Pump (3 taps -> inflate + Air badge!)
+if (btnTirePump) {
+  btnTirePump.addEventListener('click', () => {
     audio.unlock();
-    turboMashes += 1;
-    audio.playGasRev();
-    hopCar(0.22 + turboMashes * 0.08);
-    spawnExhaustPuff(2 + turboMashes);
+    pumpTaps = pumpTaps >= 3 ? 1 : pumpTaps + 1;
+    wheelSquashVel = 4.2;
+    hopCar(0.18 + pumpTaps * 0.07);
+    audio.playPopStamp(0.92 + pumpTaps * 0.14);
     const cx = window.innerWidth * 0.5;
-    const cy = window.innerHeight * 0.44;
-    spawnSplatter(cx, cy, 0xFFB703, 10 + turboMashes * 5);
-    if (turboMashes >= 3) {
-      btnTurboMash.textContent = '🚀 ZOOM!!';
-      audio.playLapChime();
-      spawnSplatter(cx, cy, 0x4CC764, 24);
-      setTimeout(() => {
-        turboMashes = 0;
-        if (btnTurboMash) btnTurboMash.textContent = '⚡ TURBO! (0/3)';
-        setGarageOpen(false);
-      }, 420);
+    const cy = window.innerHeight * 0.52;
+    spawnBubbles(cx - 50, cy, 6);
+    spawnBubbles(cx + 50, cy, 6);
+    if (pumpTaps >= 3) {
+      if (pumpLabel) pumpLabel.textContent = '✅';
+      btnTirePump.classList.add('done');
+      audio.playStarChime(5);
+      spawnSplatter(cx, cy - 20, 0x4CC9F0, 18);
+      markCheckup('air');
+      recordSkill('Car Checkup (Tire Pump)');
     } else {
-      btnTurboMash.textContent = `⚡ TURBO! (${turboMashes}/3)`;
+      btnTirePump.classList.remove('done');
+      if (pumpLabel) pumpLabel.textContent = `${pumpTaps}/3`;
     }
   });
 }
 
+// Phase 1.5: Rainbow Solar Charger (3 taps -> rainbow sparks + Charge badge!)
+const RAINBOW_HEX = [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF];
+if (btnSolarCharge) {
+  btnSolarCharge.addEventListener('click', () => {
+    audio.unlock();
+    chargeTaps = chargeTaps >= 3 ? 1 : chargeTaps + 1;
+    audio.playGasRev();
+    hopCar(0.20 + chargeTaps * 0.08);
+    spawnExhaustPuff(2 + chargeTaps);
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.42;
+    RAINBOW_HEX.forEach((col, i) => {
+      if (i <= chargeTaps + 1) spawnSplatter(cx + (i - 2) * 26, cy, col, 6);
+    });
+    if (chargeTaps >= 3) {
+      if (chargeLabel) chargeLabel.textContent = '✅';
+      btnSolarCharge.classList.add('done');
+      audio.playLapChime();
+      markCheckup('charge');
+      recordSkill('Car Checkup (Solar Charge)');
+    } else {
+      btnSolarCharge.classList.remove('done');
+      if (chargeLabel) chargeLabel.textContent = `${chargeTaps}/3`;
+    }
+  });
+}
+
+// Phase 1.5: Pop-the-Hood Shape Fix (Circle Gear, Square Battery, Triangle Spark)
+function resetHoodPuzzle() {
+  hoodSnapped = new Set();
+  document.querySelectorAll('#hood-slots .hood-slot').forEach((s) => s.classList.remove('snapped'));
+  document.querySelectorAll('#hood-parts .hood-part-btn').forEach((b) => b.classList.remove('snapped'));
+  if (hoodLabel) hoodLabel.textContent = '0/3';
+  if (btnHoodFix) btnHoodFix.classList.remove('done');
+}
+if (btnHoodFix && hoodFixTray) {
+  btnHoodFix.addEventListener('click', () => {
+    audio.unlock();
+    audio.playWrenchClick(1);
+    if (hoodSnapped.size >= 3) resetHoodPuzzle();
+    hoodFixTray.classList.toggle('open');
+  });
+}
+if (btnHoodClose) {
+  btnHoodClose.addEventListener('click', () => {
+    audio.unlock();
+    closeHoodTray();
+  });
+}
+document.querySelectorAll('#hood-parts .hood-part-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const shape = btn.dataset.part;
+    if (!shape || hoodSnapped.has(shape)) return;
+    hoodSnapped.add(shape);
+    btn.classList.add('snapped');
+    const slot = document.querySelector(`#hood-slots .hood-slot[data-slot="${shape}"]`);
+    if (slot) slot.classList.add('snapped');
+    audio.playWrenchClick(2);
+    triggerPartSnap();
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.40;
+    spawnSplatter(cx, cy, 0xFFD93D, 14);
+    if (hoodLabel) hoodLabel.textContent = hoodSnapped.size >= 3 ? '✅' : `${hoodSnapped.size}/3`;
+    if (hoodSnapped.size >= 3) {
+      if (btnHoodFix) btnHoodFix.classList.add('done');
+      audio.playFairyChime();
+      audio.playStarChime(6);
+      hopCar(0.42);
+      spawnSplatter(cx, cy, 0x4CC764, 22);
+      recordSkill('Shape Matching (Pop-the-Hood)');
+      setTimeout(() => closeHoodTray(), 900);
+    }
+  });
+});
+
 let isRubbingCar = false;
+let isSpinningCar = false;
+let spinStartX = 0;
+let spinMoved = false;
 let lastRubX = 0, lastRubY = 0, lastStrokeSfx = 0;
 
 function isOverOpenCarArea(clientX, clientY) {
@@ -461,14 +581,25 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Sago Mini style: tapping the car anytime plays a silly horn + bouncy hop!
-  audio.playHorn();
-  hopCar(0.28);
-  spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 10);
+  // 1-Finger 360° Garage Turntable Spin (short tap still honks + hops!)
+  isSpinningCar = true;
+  spinStartX = e.clientX;
+  lastRubX = e.clientX;
+  lastRubY = e.clientY;
+  spinMoved = false;
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (!isRubbingCar || !garageOpen) return;
+  if (!garageOpen) return;
+  if (isSpinningCar) {
+    const dx = e.clientX - lastRubX;
+    lastRubX = e.clientX;
+    if (Math.abs(e.clientX - spinStartX) > 10) spinMoved = true;
+    garageOrbitOffset -= dx * 0.011;
+    garageOrbitVel = -dx * 0.011;
+    return;
+  }
+  if (!isRubbingCar) return;
   const dist = Math.hypot(e.clientX - lastRubX, e.clientY - lastRubY);
   if (dist < 16) return;
   lastRubX = e.clientX;
@@ -490,8 +621,17 @@ window.addEventListener('pointermove', (e) => {
     if (activeMiniGame.progress >= 0.96) { isRubbingCar = false; finishPaint(e.clientX, e.clientY); }
   }
 });
-window.addEventListener('pointerup', () => { isRubbingCar = false; });
-window.addEventListener('pointercancel', () => { isRubbingCar = false; });
+window.addEventListener('pointerup', (e) => {
+  if (isSpinningCar && !spinMoved && garageOpen) {
+    // Sago Mini style: tapping the car anytime plays a silly horn + bouncy hop!
+    audio.playHorn();
+    hopCar(0.28);
+    spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 10);
+  }
+  isRubbingCar = false;
+  isSpinningCar = false;
+});
+window.addEventListener('pointercancel', () => { isRubbingCar = false; isSpinningCar = false; });
 
 // Paint Swatches -> Instant 40% coat + 2-3 easy swipes (or 2nd tap finishes!)
 function selectPaint(paintKey, colorName, noteHtml, spoken) {
@@ -596,6 +736,7 @@ document.querySelectorAll('#wheel-row .choice-btn').forEach((btn) => {
     applyTuning(sim, { wheelSize: sz });
     setCarWheelSize(playerRig, sz);
     audio.playWrenchClick(2);
+    wheelSquashVel = 3.2;
     hopCar(0.32);
     spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.45, 0x4CC764, 14);
     recordSkill(`Wheel Physics (${sz})`);
@@ -643,7 +784,7 @@ document.querySelectorAll('#driver-row .choice-btn').forEach((btn) => {
     const id = btn.dataset.driver;
     mountedDriver = await mountCharacter(playerRig, id);
     audio.playPopStamp(1.08);
-    hopCar(0.28);
+    triggerPartSnap();
     spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.40, 0xFFD93D, 12);
     setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
     document.querySelectorAll('#driver-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
@@ -657,7 +798,7 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((btn) => {
     const id = btn.dataset.topper;
     mountedTopper = await mountCharacter(playerRig, id);
     audio.playPopStamp();
-    hopCar(0.22);
+    triggerPartSnap();
     setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
     document.querySelectorAll('#topper-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const name = id === 'none' ? 'No topper' : id.replace('_', ' ');
@@ -1088,7 +1229,7 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((b) => {
 // Apply URL params (for deterministic testing & demos)
 applyTheme(savedBuild.theme || currentTheme, false);
 applyCameraMode(cameraMode, false);
-if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); const t = params.get('tab'); if (t) setGarageTab(t); }
+if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); const t = params.get('tab'); if (t) setGarageTab(t); if (params.get('hood') === '1' && hoodFixTray) hoodFixTray.classList.add('open'); }
 if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); if (earlyStarted) enableLocalTilt(); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)
@@ -1393,6 +1534,20 @@ function animate(now) {
   carBounceVel *= Math.exp(-7 * dt);
   if (Math.abs(carBounceY) < 0.002 && Math.abs(carBounceVel) < 0.002) { carBounceY = 0; carBounceVel = 0; }
 
+  wheelSquash += wheelSquashVel * dt * 9;
+  wheelSquashVel -= wheelSquash * dt * 42;
+  wheelSquashVel *= Math.exp(-8 * dt);
+  if (Math.abs(wheelSquash) < 0.002 && Math.abs(wheelSquashVel) < 0.002) { wheelSquash = 0; wheelSquashVel = 0; }
+
+  if (partDrop > 0.002) {
+    partDrop *= Math.exp(-12 * dt);
+    if (partDrop < 0.002) partDrop = 0;
+  }
+  if (!isSpinningCar && Math.abs(garageOrbitVel) > 0.0005) {
+    garageOrbitOffset += garageOrbitVel;
+    garageOrbitVel *= Math.exp(-6 * dt);
+  }
+
   if (!garageOpen && input.throttle > 0.1) {
     gasPuffAccum += dt;
     if (gasPuffAccum > 0.14) { gasPuffAccum = 0; spawnExhaustPuff(1); }
@@ -1444,6 +1599,8 @@ function animate(now) {
     throttle: garageOpen ? 0 : input.throttle,
     brake: garageOpen ? 0 : input.brake,
     bounce: carBounceY,
+    wheelSquash,
+    partDrop,
   });
 
   // Sync Guide Car
@@ -1582,16 +1739,17 @@ function animate(now) {
     const h = window.innerHeight;
     const rect = garageDrawer.getBoundingClientRect();
     const coveredH = Math.max(0, h - rect.top);
-    camera.setViewOffset(w, h, 0, coveredH * 0.48, w, h);
-    const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.14;
-    const camDist = w <= 680 ? 7.6 : (h <= 460 ? 5.0 : 6.0);
-    const camY = h <= 460 ? 1.95 : 2.45;
+    const isLandMobile = h <= 460;
+    camera.setViewOffset(w, h, 0, coveredH * (isLandMobile ? 0.50 : 0.48), w, h);
+    const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.14 + garageOrbitOffset;
+    const camDist = w <= 680 ? 7.6 : (isLandMobile ? 7.4 : 6.0);
+    const camY = isLandMobile ? 2.35 : 2.45;
     desiredCam.set(
       sim.player.x - Math.sin(orbit) * camDist,
       camY,
       sim.player.z - Math.cos(orbit) * camDist
     );
-    desiredLook.set(sim.player.x, 0.85, sim.player.z);
+    desiredLook.set(sim.player.x, isLandMobile ? 0.85 : 0.85, sim.player.z);
     if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
       camPos.copy(desiredCam);
       camLook.copy(desiredLook);

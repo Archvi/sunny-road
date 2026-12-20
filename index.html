@@ -280,7 +280,7 @@
     }
     #start-overlay.char-select-mode .start-title { display: none; }
     #start-overlay.hidden { display: none; }
-    body.char-select-active #hud { display: none; }
+    body.char-select-active #hud, body.garage-open #hud { display: none; }
 
     /* Fancy Side Roster + Live 3D Hero Stage */
     #onboard-driver-step {
@@ -649,6 +649,123 @@
     @media (max-width: 680px) {
       .wheel-pill img { width: 24px; height: 24px; }
     }
+
+    /* Phase 1.5: 2-row portrait Paint tray split (no orphan swatch) */
+    #paint-row .paint-group {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    @media (max-width: 680px) {
+      #paint-row { flex-direction: column; gap: 7px; padding: 8px 14px; }
+      #paint-row .paint-divider { display: none; }
+    }
+
+    /* Phase 1.5: Floating 3-Badge Checkup Bar (top-left in Garage) */
+    #garage-checkup-bar {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      display: none; align-items: center; gap: 6px;
+      z-index: 26; pointer-events: none;
+    }
+    body.garage-open #garage-checkup-bar { display: flex; }
+    .checkup-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255, 253, 245, 0.90);
+      backdrop-filter: blur(8px);
+      border: 2.5px solid #E6DCC8;
+      border-radius: 999px;
+      padding: 4px 10px 4px 8px;
+      font-size: 13px; font-weight: 900; color: #5A4E45;
+      box-shadow: 0 5px 14px rgba(0,0,0,0.16);
+      transition: transform 0.2s, border-color 0.2s, background 0.2s;
+    }
+    .checkup-pill .check-ok {
+      width: 18px; height: 18px; object-fit: contain;
+      display: none;
+    }
+    .checkup-pill.done {
+      border-color: #4CC764; background: #EAF9EE; color: #1F5B35;
+      transform: scale(1.06);
+    }
+    .checkup-pill.done .check-ok { display: inline-block; }
+    @media (max-width: 680px) {
+      #garage-checkup-bar { gap: 4px; max-width: calc(100vw - 158px); flex-wrap: wrap; }
+      .checkup-pill { padding: 3px 6px; font-size: 11px; gap: 2px; }
+      .checkup-pill .check-ok { width: 13px; height: 13px; }
+    }
+    .checkup-group { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    @media (max-width: 680px) {
+      .garage-subtray[data-panel="turbo"] { flex-direction: column; gap: 6px; padding: 7px 12px; }
+      .garage-subtray[data-panel="turbo"] .turbo-divider { display: none; }
+    }
+
+    /* Phase 1.5: Checkup Action Pills (Pump, Charge, Hood) */
+    .checkup-btn {
+      border: 3px solid #fff; border-radius: 999px;
+      padding: 7px 13px; font-size: 15px; font-weight: 900; color: #fff;
+      cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+      box-shadow: 0 5px 14px rgba(0,0,0,0.18); transition: transform 0.1s;
+    }
+    .checkup-btn:active { transform: scale(0.92); }
+    .checkup-btn img { width: 26px; height: 26px; object-fit: contain; pointer-events: none; }
+    .checkup-btn.pump { background: linear-gradient(180deg, #4CC9F0, #2A9FD6); }
+    .checkup-btn.charge { background: linear-gradient(180deg, #FF9F1C, #F77F00); }
+    .checkup-btn.hood { background: linear-gradient(180deg, #9B6BFF, #7B4AE2); }
+    .checkup-btn.done { background: linear-gradient(180deg, #52DF71, #27AE56); }
+    @media (max-width: 680px) {
+      .checkup-btn { padding: 6px 10px; font-size: 13px; gap: 4px; }
+      .checkup-btn img { width: 22px; height: 22px; }
+    }
+
+    /* Phase 1.5: Pop-the-Hood Shape Fix Mini-Tray */
+    #hood-fix-tray {
+      pointer-events: auto;
+      display: none; flex-direction: column; align-items: center; gap: 8px;
+      background: rgba(255, 253, 245, 0.96);
+      backdrop-filter: blur(12px);
+      border: 4px solid #9B6BFF; border-radius: 26px;
+      padding: 10px 14px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.25);
+      max-width: calc(100vw - 24px);
+    }
+    #hood-fix-tray.open { display: flex; }
+    .hood-head {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-size: 14px; font-weight: 900; color: #3D342E;
+    }
+    .hood-close {
+      border: none; background: #EFE7D8; color: #3D342E;
+      width: 26px; height: 26px; border-radius: 50%; font-weight: 900; cursor: pointer;
+    }
+    .hood-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .hood-slot {
+      width: 58px; height: 58px; border-radius: 16px;
+      border: 3px dashed #B99CF6; background: #F4EEFF;
+      display: grid; place-items: center; font-size: 24px;
+      transition: transform 0.18s, border-color 0.18s, background 0.18s;
+    }
+    .hood-slot img { width: 42px; height: 42px; object-fit: contain; display: none; }
+    .hood-slot.snapped {
+      border-style: solid; border-color: #4CC764; background: #EAF9EE;
+      transform: scale(1.06);
+    }
+    .hood-slot.snapped .slot-shape { display: none; }
+    .hood-slot.snapped img { display: block; }
+    .hood-part-btn {
+      width: 58px; height: 58px; border-radius: 16px;
+      border: 3px solid #FFD93D; background: #FFFDF7;
+      display: grid; place-items: center; cursor: pointer; padding: 4px;
+      box-shadow: 0 5px 12px rgba(0,0,0,0.15);
+      transition: transform 0.12s, opacity 0.2s;
+    }
+    .hood-part-btn img { width: 44px; height: 44px; object-fit: contain; pointer-events: none; }
+    .hood-part-btn:active { transform: scale(0.9); }
+    .hood-part-btn.snapped { opacity: 0.35; pointer-events: none; transform: scale(0.9); }
+    @media (max-height: 460px) {
+      #hood-fix-tray { padding: 6px 12px; gap: 5px; }
+      .hood-slot, .hood-part-btn { width: 46px; height: 46px; border-radius: 13px; }
+      .hood-slot img, .hood-part-btn img { width: 34px; height: 34px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -664,6 +781,11 @@
   <canvas id="paint-fx-canvas"></canvas>
   <div id="garage-hint-hand" aria-hidden="true">👆</div>
   <button id="btn-garage-close" title="Go Drive!">▶️ DRIVE!</button>
+  <div id="garage-checkup-bar" aria-label="Car Checkup">
+    <span class="checkup-pill" id="badge-wash">🫧 Wash <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
+    <span class="checkup-pill" id="badge-air">🛞 Air <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
+    <span class="checkup-pill" id="badge-charge">⚡ Charge <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
+  </div>
 
   
   <section id="debug-panel" aria-label="Live Tuning Debug Panel">
@@ -735,6 +857,23 @@
   <!-- Full-Screen App Store Kids Garage (Zero Scrolling, Chunky Bottom Dock) -->
   <aside id="garage-drawer" aria-label="Kid Garage">
     <div id="build-banner">🎨 Build your car, then tap DRIVE!</div>
+    <!-- Phase 1.5: Pop-the-Hood Shape Fix Mini-Tray -->
+    <div id="hood-fix-tray" aria-label="Pop the Hood Shape Fix">
+      <div class="hood-head">
+        <span>🔧 Pop the Hood — Match the Shapes!</span>
+        <button id="btn-hood-close" class="hood-close" aria-label="Close">✕</button>
+      </div>
+      <div class="hood-row" id="hood-slots">
+        <div class="hood-slot" data-slot="circle" title="Circle Slot"><span class="slot-shape">⭕</span><img src="./art/textures/ui_part_gear.png" alt="Gear" /></div>
+        <div class="hood-slot" data-slot="square" title="Square Slot"><span class="slot-shape">🟦</span><img src="./art/textures/ui_part_battery.png" alt="Battery" /></div>
+        <div class="hood-slot" data-slot="triangle" title="Triangle Slot"><span class="slot-shape">🔺</span><img src="./art/textures/ui_part_spark.png" alt="Spark" /></div>
+      </div>
+      <div class="hood-row" id="hood-parts">
+        <button class="hood-part-btn" data-part="square" title="Square Battery"><img src="./art/textures/ui_part_battery.png" alt="Battery" /></button>
+        <button class="hood-part-btn" data-part="triangle" title="Triangle Spark"><img src="./art/textures/ui_part_spark.png" alt="Spark" /></button>
+        <button class="hood-part-btn" data-part="circle" title="Circle Gear"><img src="./art/textures/ui_part_gear.png" alt="Gear" /></button>
+      </div>
+    </div>
     <!-- Tab 1: Mud-to-Sparkle Wash -->
     <div class="garage-subtray active" data-panel="wash">
       <div class="wash-dots" aria-label="Soap Scrub Progress">
@@ -748,20 +887,24 @@
 
     <!-- Tab 2: Instant Splash Paint + Color Mixing -->
     <div class="garage-subtray" data-panel="paint" id="paint-row">
-      <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="./art/textures/ui_bucket_red.png" alt="Red" /></button>
-      <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="./art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
-      <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="./art/textures/ui_bucket_blue.png" alt="Blue" /></button>
-      <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
-        <span class="mix-dot" id="mix-slot-a"></span>
-        <span>+</span>
-        <span class="mix-dot" id="mix-slot-b"></span>
-        <span>=</span>
-        <span class="mix-dot" id="mix-slot-out"></span>
+      <div class="paint-group primary-group">
+        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="./art/textures/ui_bucket_red.png" alt="Red" /></button>
+        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="./art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
+        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="./art/textures/ui_bucket_blue.png" alt="Blue" /></button>
+        <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
+          <span class="mix-dot" id="mix-slot-a"></span>
+          <span>+</span>
+          <span class="mix-dot" id="mix-slot-b"></span>
+          <span>=</span>
+          <span class="mix-dot" id="mix-slot-out"></span>
+        </div>
       </div>
-      <div class="tray-divider"></div>
-      <button class="swatch" data-paint="playerOrange" data-name="Orange" style="background:#FF8C42" title="Orange"></button>
-      <button class="swatch" data-paint="playerGreen" data-name="Green" style="background:#4CC764" title="Green"></button>
-      <button class="swatch" data-paint="playerPurple" data-name="Purple" style="background:#9B6BFF" title="Purple"></button>
+      <div class="tray-divider paint-divider"></div>
+      <div class="paint-group secondary-group">
+        <button class="swatch" data-paint="playerOrange" data-name="Orange" style="background:#FF8C42" title="Orange"></button>
+        <button class="swatch" data-paint="playerGreen" data-name="Green" style="background:#4CC764" title="Green"></button>
+        <button class="swatch" data-paint="playerPurple" data-name="Purple" style="background:#9B6BFF" title="Purple"></button>
+      </div>
     </div>
 
     <!-- Tab 3: 1-Tap Boing Parts (Wheels, Drivers, Toppers, Stickers) -->
@@ -798,15 +941,19 @@
       </div>
     </div>
 
-    <!-- Tab 4: 3-Mash Turbo Launch -> Drive! -->
+    <!-- Tab 4: Garage Checkup (Pump, Solar Charge, Pop-the-Hood) + Speed Tier -->
     <div class="garage-subtray" data-panel="turbo">
-      <div id="speed-row" style="display:flex;gap:8px;align-items:center;">
+      <div id="speed-row" class="checkup-group">
         <button class="choice-btn" data-speed="1"><img src="./art/textures/ui_speed_turtle.png" alt="Slow" /></button>
         <button class="choice-btn active" data-speed="2"><img src="./art/textures/ui_speed_bunny.png" alt="Medium" /></button>
         <button class="choice-btn" data-speed="3"><img src="./art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
       </div>
-      <div class="tray-divider"></div>
-      <button id="btn-turbo-mash" class="big-action-pill turbo">⚡ TURBO! (0/3)</button>
+      <div class="tray-divider turbo-divider"></div>
+      <div class="checkup-group">
+        <button id="btn-tire-pump" class="checkup-btn pump" title="Squishy Tire Pump"><img src="./art/textures/ui_tool_pump.png" alt="" /> <span id="pump-label">0/3</span></button>
+        <button id="btn-solar-charge" class="checkup-btn charge" title="Rainbow Solar Charger"><img src="./art/textures/ui_tool_charger.png" alt="" /> <span id="charge-label">0/3</span></button>
+        <button id="btn-hood-fix" class="checkup-btn hood" title="Pop the Hood Shape Fix"><img src="./art/textures/ui_part_gear.png" alt="" /> <span id="hood-label">0/3</span></button>
+      </div>
     </div>
 
     <!-- Tab 5: Worlds & Helpers -->
@@ -818,7 +965,7 @@
       <div class="tray-divider"></div>
       <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide: ON</button>
       <button id="btn-new-car" class="drawer-pill" title="Pick a New Driver & Car">🔄 New Car</button>
-      <button id="btn-phone" style="display:none" class="drawer-pill" title="Share & Parent Summary">📱 Parents</button>
+      <button id="btn-phone" class="drawer-pill" style="display:none" title="Share & Parent Summary">📱 Parents</button>
     </div>
 
     <!-- Main 5-Icon Bottom Dock -->
@@ -919,6 +1066,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=29"></script>
+  <script type="module" src="./src/game.js?v=30"></script>
 </body>
 </html>

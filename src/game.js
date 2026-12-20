@@ -870,7 +870,9 @@ podiumRing.rotation.x = Math.PI / 2;
 podiumRing.position.y = 0.24;
 const heroAnchor = new THREE.Group();
 heroAnchor.position.y = 0.24;
-heroStage.add(podiumBase, podiumRing, heroAnchor);
+const heroKeyLight = new THREE.PointLight(0xFFF8E7, 1.8, 12);
+heroKeyLight.position.set(0.8, 2.3, -2.6);
+heroStage.add(podiumBase, podiumRing, heroAnchor, heroKeyLight);
 scene.add(heroStage);
 
 const heroAnim = { model: null, spin: 0, jump: 0, scalePop: 1 };
@@ -920,7 +922,7 @@ function syncStartOverlayStep() {
   if (charSelectActive) {
     const fx0 = -Math.sin(sim.player.heading);
     const fz0 = -Math.cos(sim.player.heading);
-    heroStage.position.set(sim.player.x + fx0 * 4.5, 0, sim.player.z + fz0 * 4.5);
+    heroStage.position.set(sim.player.x + fx0 * 10.5, 0, sim.player.z + fz0 * 10.5);
     previewHeroDriver(selectedHeroDriver, false);
   }
 }
@@ -1000,6 +1002,7 @@ if (btnNewCar) {
   });
 }
 
+const btnGarageClose = document.getElementById('btn-garage-close');
 if (btnGarageClose) {
   btnGarageClose.addEventListener('click', () => {
     markOnboarded();
@@ -1478,7 +1481,7 @@ function animate(now) {
     const t = sim.time;
     const fx0 = -Math.sin(sim.player.heading);
     const fz0 = -Math.cos(sim.player.heading);
-    heroStage.position.set(sim.player.x + fx0 * 4.8, 0, sim.player.z + fz0 * 4.8);
+    heroStage.position.set(sim.player.x + fx0 * 10.5, 0, sim.player.z + fz0 * 10.5);
     podiumRing.rotation.z = t * 0.9;
     if (heroAnim.spin > 0.01) heroAnim.spin *= Math.exp(-7.5 * dt); else heroAnim.spin = 0;
     if (heroAnim.jump > 0.01) heroAnim.jump = Math.max(0, heroAnim.jump - dt * 1.9);
@@ -1486,8 +1489,8 @@ function animate(now) {
 
     const jumpArc = Math.sin(heroAnim.jump * Math.PI) * 0.65;
     const idleBob = Math.abs(Math.sin(t * 3.4)) * 0.07;
-    heroAnchor.position.y = 0.24 + idleBob + jumpArc;
-    heroAnchor.rotation.y = sim.player.heading + Math.PI + Math.sin(t * 1.15) * 0.34 + heroAnim.spin;
+    heroAnchor.position.y = 0.22 + idleBob + jumpArc;
+    heroAnchor.rotation.y = sim.player.heading + Math.sin(t * 1.15) * 0.34 + heroAnim.spin;
     const breath = 1 + Math.sin(t * 3.4) * 0.03;
     heroAnchor.scale.set(heroAnim.scalePop / breath, heroAnim.scalePop * breath, heroAnim.scalePop / breath);
     animateHeroJoints(heroAnim.model, t, heroAnim.jump);
@@ -1495,7 +1498,7 @@ function animate(now) {
     // Frame hero prominently on the right side clear of the left roster panel!
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const leftShift = w <= 680 ? -w * 0.14 : -w * 0.16;
+    const leftShift = w <= 680 ? -w * 0.19 : -w * 0.17;
     const topShift = w <= 680 ? h * 0.03 : 0;
     camera.setViewOffset(w, h, leftShift, topShift, w, h);
 

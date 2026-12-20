@@ -380,29 +380,43 @@
       font-size: 13px; font-weight: 800; color: #FFD93D; margin-top: 2px;
     }
 
+    @media (max-height: 500px) and (min-width: 681px) {
+      .roster-sidebar { width: min(300px, 38vw); gap: 8px; }
+      .roster-header { padding: 7px 11px; border-radius: 16px; }
+      .roster-selected-slot { width: 38px; height: 38px; border-radius: 11px; }
+      .roster-selected-slot img { width: 34px; height: 34px; }
+      .roster-heading { font-size: 15px; }
+      .roster-grid-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; gap: 7px; border-radius: 18px; }
+      .driver-pick-card { aspect-ratio: 1 / 1; padding: 4px; gap: 2px; font-size: 11px; border-radius: 14px; }
+      .driver-pick-card img { width: 58%; height: 58%; }
+      .roster-cta { font-size: 16px; padding: 10px 16px; }
+    }
+
     @media (max-width: 680px) {
       #start-overlay.char-select-mode {
         padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)) 12px;
       }
       #onboard-driver-step {
-        flex-direction: column; justify-content: space-between;
+        flex-direction: column; justify-content: flex-start;
       }
       .roster-sidebar {
-        width: 144px; justify-content: flex-start; gap: 8px;
+        width: 166px; justify-content: flex-start; gap: 8px;
       }
-      .roster-header { padding: 7px 10px; gap: 7px; border-radius: 16px; }
+      .roster-header { padding: 7px 10px; gap: 8px; border-radius: 16px; }
       .roster-selected-slot { width: 36px; height: 36px; border-radius: 10px; }
       .roster-selected-slot img { width: 32px; height: 32px; }
       .roster-kicker { font-size: 9px; }
       .roster-heading { font-size: 13px; }
       .roster-grid-panel {
-        grid-template-columns: 1fr; padding: 8px; gap: 7px; border-radius: 18px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 8px; gap: 7px; border-radius: 18px;
       }
       .driver-pick-card {
-        aspect-ratio: auto; flex-direction: row; justify-content: flex-start;
-        padding: 6px 8px; gap: 8px; font-size: 13px; border-radius: 14px;
+        width: 100%; height: auto; aspect-ratio: 1 / 1.08;
+        flex-direction: column; justify-content: center;
+        padding: 5px 4px; gap: 2px; font-size: 12px; border-radius: 14px;
       }
-      .driver-pick-card img { width: 38px; height: 38px; }
+      .driver-pick-card img { width: 46px; height: 46px; }
       .roster-cta {
         position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
         transform: translateX(-50%);
@@ -412,7 +426,7 @@
       .roster-cta:hover { transform: translateX(-50%) scale(1.03); }
       .roster-cta:active { transform: translateX(-50%) scale(0.95); }
       .hero-nameplate {
-        right: 12px; bottom: max(82px, calc(74px + env(safe-area-inset-bottom)));
+        right: 12px; bottom: max(84px, calc(76px + env(safe-area-inset-bottom)));
         padding: 7px 13px; border-radius: 15px;
       }
       .hero-nameplate .hero-name { font-size: 20px; }
@@ -449,18 +463,7 @@
       display: flex; align-items: center; justify-content: center; gap: 14px;
       flex-wrap: wrap;
     }
-    .driver-pick-card {
-      width: 112px; height: 132px; border-radius: 26px;
-      border: 4px solid #fff; background: rgba(255, 253, 245, 0.96);
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-      cursor: pointer; box-shadow: 0 12px 26px rgba(0,0,0,0.24);
-      font-size: 17px; font-weight: 900; color: #3D342E;
-      transition: transform 0.14s, border-color 0.14s, background 0.14s;
-    }
-    .driver-pick-card img { width: 68px; height: 68px; object-fit: contain; pointer-events: none; }
-    .driver-pick-card .driver-emoji { font-size: 56px; line-height: 68px; }
-    .driver-pick-card:hover { transform: translateY(-4px) scale(1.04); border-color: #FFD93D; }
-    .driver-pick-card:active { transform: scale(0.93); background: #FFF0D4; border-color: #FF8C42; }
+
     .return-actions {
       display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap;
     }
@@ -484,9 +487,7 @@
     }
     body.garage-open.onboarding-build #build-banner { display: inline-flex; align-items: center; gap: 6px; }
     @media (max-width: 680px) {
-      .driver-pick-card { width: 98px; height: 118px; border-radius: 22px; font-size: 15px; }
-      .driver-pick-card img { width: 58px; height: 58px; }
-      .driver-pick-card .driver-emoji { font-size: 48px; line-height: 58px; }
+
       #btn-play img { width: 120px; height: 120px; }
       .start-garage-btn { font-size: 18px; padding: 13px 20px; }
     }
@@ -879,6 +880,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=25"></script>
+  <script type="module" src="./src/game.js?v=26"></script>
 </body>
 </html>

@@ -200,9 +200,9 @@ function setGarageTab(tab) {
   document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
   if (tab === 'wash') {
-    if (sim.player.dirt < 0.12) {
-      // Auto-splash playful mud if kid opens Wash with a spotless car so they always have mud to scrub!
-      setPlayerDirt(sim, 0.85);
+    if (sim.player.dirt < 0.35) {
+      // Auto-splash playful mud (Sim spec: <0.35 -> 0.65) so Wash always has mud spots to scrub!
+      setPlayerDirt(sim, 0.65);
       setCarDirt(playerRig, sim.player.dirt, currentTheme);
     }
     washScrub = 0;
@@ -275,6 +275,8 @@ document.getElementById('btn-garage-close').addEventListener('click', () => {
 const fxCanvas = document.getElementById('paint-fx-canvas');
 const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
 const fxParticles = [];
+const bubbleImg = new Image();
+bubbleImg.src = new URL('../art/textures/fx_bubble.png', import.meta.url).href;
 let carBounceVel = 0;
 let carBounceY = 0;
 let currentPaintHex = PALETTE.playerRed;

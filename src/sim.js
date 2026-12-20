@@ -242,8 +242,8 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   p.x += fx * p.speed * dt;
   p.z += fz * p.speed * dt;
   p.wheelSpin += (p.speed / wheelRadius) * dt;
-  if (p.speed > 1.0) {
-    const dirtRate = p.offroad ? 0.065 : 0.014;
+  if (p.speed > 0.5) {
+    const dirtRate = p.offroad ? 0.045 : 0.012;
     p.dirt = clamp((p.dirt || 0) + dirtRate * dt, 0, 1);
   }
 

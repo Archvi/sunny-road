@@ -181,11 +181,19 @@ export function buildProceduralCar(kind = 'player', paintHex = null) {
 }
 
 
+
+const mudTexLoader = new THREE.TextureLoader();
+const MUD_BASE = new URL('../art/textures/', import.meta.url);
+const mudSplatTex = mudTexLoader.load(new URL('decal_mud_splat.png', MUD_BASE).href);
+mudSplatTex.colorSpace = THREE.SRGBColorSpace;
+const mudStreakTex = mudTexLoader.load(new URL('decal_mud_streak.png', MUD_BASE).href);
+mudStreakTex.colorSpace = THREE.SRGBColorSpace;
+
 const DIRT_COLORS = {
-  countryside: [0x6B4423, 0x7D5029],
-  dino:        [0x654321, 0x7A522B],
-  beach:       [0xD8B372, 0xE6C68A],
-  city:        [0x867F77, 0x9C948B],
+  countryside: [0xFFFFFF, 0xF5ECE3],
+  dino:        [0xFFFFFF, 0xF0E6DB],
+  beach:       [0xF6DC9B, 0xFFE9B0],
+  city:        [0xC8C4BE, 0xD8D4CE],
 };
 
 function ensureMudSplatters(root, chassisGroup) {
@@ -212,17 +220,30 @@ function ensureMudSplatters(root, chassisGroup) {
     [-0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.76],
     [ 0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.82],
   ];
-  const geo = new THREE.SphereGeometry(1, 10, 8);
+  const planeGeo = new THREE.PlaneGeometry(1, 1);
   spots.forEach((s, idx) => {
+    const isSide = Math.abs(s[0]) > 0.7;
     const mat = new THREE.MeshStandardMaterial({
-      color: DIRT_COLORS.countryside[idx % 2],
-      roughness: 0.95,
+      map: isSide ? mudStreakTex : mudSplatTex,
+      transparent: true,
+      alphaTest: 0.15,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      roughness: 0.92,
       metalness: 0.0,
+      side: THREE.DoubleSide,
     });
-    const m = new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(planeGeo, mat);
     m.position.set(s[0], s[1], s[2]);
-    m.rotation.set(s[3], s[4], s[5]);
-    m.userData.baseScale = s[6];
+    if (isSide) {
+      m.rotation.set(0, s[0] > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    } else if (s[2] > 1.2) {
+      m.rotation.set(0, 0, 0);
+    } else {
+      m.rotation.set(-Math.PI / 2, 0, (idx * 0.7) % 6.28);
+    }
+    m.userData.baseScale = [s[6][0] * 2.4, s[6][2] * 2.4, 1];
     m.userData.threshold = s[7];
     m.userData.colorSlot = idx % 2;
     m.visible = false;

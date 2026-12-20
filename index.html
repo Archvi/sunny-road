@@ -289,6 +289,61 @@
       text-shadow: 0 4px 0 #E88B1A, 0 8px 20px rgba(0,0,0,0.25);
       letter-spacing: -0.5px; margin-bottom: 6px;
     }
+    .start-step {
+      display: none; flex-direction: column; align-items: center; gap: 16px;
+      max-width: calc(100vw - 24px);
+    }
+    .start-step.active { display: flex; }
+    .onboard-badge {
+      background: #FFFDF5; border: 4px solid #FFD93D; border-radius: 999px;
+      padding: 8px 22px; font-size: clamp(18px, 4.5vw, 24px); font-weight: 900;
+      color: #3D342E; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .driver-pick-row {
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+      flex-wrap: wrap;
+    }
+    .driver-pick-card {
+      width: 112px; height: 132px; border-radius: 26px;
+      border: 4px solid #fff; background: rgba(255, 253, 245, 0.96);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      cursor: pointer; box-shadow: 0 12px 26px rgba(0,0,0,0.24);
+      font-size: 17px; font-weight: 900; color: #3D342E;
+      transition: transform 0.14s, border-color 0.14s, background 0.14s;
+    }
+    .driver-pick-card img { width: 68px; height: 68px; object-fit: contain; pointer-events: none; }
+    .driver-pick-card .driver-emoji { font-size: 56px; line-height: 68px; }
+    .driver-pick-card:hover { transform: translateY(-4px) scale(1.04); border-color: #FFD93D; }
+    .driver-pick-card:active { transform: scale(0.93); background: #FFF0D4; border-color: #FF8C42; }
+    .return-actions {
+      display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap;
+    }
+    .start-garage-btn {
+      border: 4px solid #fff; border-radius: 999px;
+      background: linear-gradient(180deg, #9B6BFF, #7A4CE0);
+      color: #fff; font-size: 22px; font-weight: 900;
+      padding: 16px 26px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 10px;
+      box-shadow: 0 12px 24px rgba(0,0,0,0.28);
+      transition: transform 0.14s;
+    }
+    .start-garage-btn img { width: 34px; height: 34px; object-fit: contain; }
+    .start-garage-btn:hover { transform: scale(1.06); }
+    .start-garage-btn:active { transform: scale(0.93); }
+    #build-banner {
+      display: none; pointer-events: none;
+      background: #FFFDF5; border: 4px solid #FFD93D; border-radius: 999px;
+      padding: 6px 18px; font-size: 16px; font-weight: 900; color: #3D342E;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.2);
+    }
+    body.garage-open.onboarding-build #build-banner { display: inline-flex; align-items: center; gap: 6px; }
+    @media (max-width: 680px) {
+      .driver-pick-card { width: 98px; height: 118px; border-radius: 22px; font-size: 15px; }
+      .driver-pick-card img { width: 58px; height: 58px; }
+      .driver-pick-card .driver-emoji { font-size: 48px; line-height: 58px; }
+      #btn-play img { width: 120px; height: 120px; }
+      .start-garage-btn { font-size: 18px; padding: 13px 20px; }
+    }
 
     .pedal-btn {
       pointer-events: auto; border: none; background: transparent; padding: 0;
@@ -497,6 +552,7 @@
 
   <!-- Full-Screen App Store Kids Garage (Zero Scrolling, Chunky Bottom Dock) -->
   <aside id="garage-drawer" aria-label="Kid Garage">
+    <div id="build-banner">🎨 Build your car, then tap DRIVE!</div>
     <!-- Tab 1: Mud-to-Sparkle Wash -->
     <div class="garage-subtray active" data-panel="wash">
       <div class="wash-dots" aria-label="Soap Scrub Progress">
@@ -608,12 +664,41 @@
 
   <div id="start-overlay">
     <div class="start-title">🚗 Sunny Road</div>
-    <button id="btn-play" title="Play">
-      <img src="./art/textures/ui_btn_go.png" alt="Play" />
-    </button>
-    <div class="start-hint">Tap ◀ ▶, slide, or tilt to steer!</div>
+
+    <!-- First-Time Step 1: Pick Your Driver -->
+    <div id="onboard-driver-step" class="start-step active">
+      <div class="onboard-badge">👋 Pick Your Driver!</div>
+      <div class="driver-pick-row">
+        <button class="driver-pick-card" data-pick-driver="driver_bear" aria-label="Bear Driver">
+          <img src="./art/textures/ui_driver_bear.png" alt="Bear" />
+          <span>Bear</span>
+        </button>
+        <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
+          <img src="./art/textures/ui_driver_bunny.png" alt="Bunny" />
+          <span>Bunny</span>
+        </button>
+        <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
+          <span class="driver-emoji">🦕</span>
+          <span>Dino</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Return Visit: Drive right away or customize in Garage -->
+    <div id="return-start-step" class="start-step">
+      <div class="return-actions">
+        <button id="btn-play" title="Drive Now">
+          <img src="./art/textures/ui_btn_go.png" alt="Drive" />
+        </button>
+        <button id="btn-start-garage" class="start-garage-btn" title="Customize in Garage">
+          <img src="./art/textures/ui_btn_garage.png" alt="" />
+          <span>Garage</span>
+        </button>
+      </div>
+      <div class="start-hint">Tap ◀ ▶, slide, or tilt to steer!</div>
+    </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=21"></script>
+  <script type="module" src="./src/game.js?v=22"></script>
 </body>
 </html>

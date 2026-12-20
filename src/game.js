@@ -783,18 +783,154 @@ function enableLocalTilt() {
   }
 }
 
-function startGame() {
+const STORAGE_ONBOARD_KEY = 'sunnyRoadOnboarded';
+const STORAGE_BUILD_KEY = 'sunnyRoadCarBuild';
+if (params.get('reset') === '1') {
+  try { localStorage.removeItem(STORAGE_ONBOARD_KEY); localStorage.removeItem(STORAGE_BUILD_KEY); } catch {}
+}
+
+function readSavedBuild() {
+  try {
+    const raw = localStorage.getItem(STORAGE_BUILD_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+function saveCarBuild(patch = {}) {
+  try {
+    const cur = readSavedBuild();
+    localStorage.setItem(STORAGE_BUILD_KEY, JSON.stringify({ ...cur, ...patch }));
+  } catch {}
+}
+function isOnboarded() {
+  try { return localStorage.getItem(STORAGE_ONBOARD_KEY) === '1'; } catch { return false; }
+}
+function markOnboarded() {
+  try { localStorage.setItem(STORAGE_ONBOARD_KEY, '1'); } catch {}
+  document.body.classList.remove('onboarding-build');
+}
+
+// Restore saved car build on return visits
+const savedBuild = readSavedBuild();
+if (savedBuild.driver && savedBuild.driver !== 'driver_bear') {
+  mountCharacter(playerRig, savedBuild.driver).then((m) => { if (m) mountedDriver = m; });
+  document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.driver === savedBuild.driver);
+  });
+}
+if (savedBuild.paintHex) {
+  currentPaintHex = savedBuild.paintHex;
+  setCarPaint(playerRig, savedBuild.paintHex);
+}
+if (savedBuild.wheels) {
+  setCarWheelSize(playerRig, savedBuild.wheels);
+  document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.wheels === savedBuild.wheels);
+  });
+}
+if (savedBuild.decal && world.decals[savedBuild.decal]) {
+  setCarDecal(playerRig, world.decals[savedBuild.decal]);
+  document.querySelectorAll('#decal-row .choice-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.decal === savedBuild.decal);
+  });
+}
+if (savedBuild.topper) {
+  mountCharacter(playerRig, savedBuild.topper).then((m) => { if (m) mountedTopper = m; });
+  document.querySelectorAll('#topper-row .choice-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.topper === savedBuild.topper);
+  });
+}
+
+const onboardDriverStep = document.getElementById('onboard-driver-step');
+const returnStartStep = document.getElementById('return-start-step');
+const btnStartGarage = document.getElementById('btn-start-garage');
+
+function syncStartOverlayStep() {
+  const done = isOnboarded();
+  if (onboardDriverStep) onboardDriverStep.classList.toggle('active', !done);
+  if (returnStartStep) returnStartStep.classList.toggle('active', done);
+}
+syncStartOverlayStep();
+
+function requestTiltFromGesture() {
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && !earlyPermissionPromise) {
+    earlyPermissionPromise = DeviceMotionEvent.requestPermission()
+      .then((res) => { motionPermissionState = res; return res; })
+      .catch(() => { motionPermissionState = 'denied'; return 'denied'; });
+  }
   enableLocalTilt();
+}
+
+function startGame() {
+  requestTiltFromGesture();
   audio.unlock();
+  markOnboarded();
   startOverlay.classList.add('hidden');
   setAutoDrive(true);
 }
 document.getElementById('btn-play').addEventListener('click', startGame);
 
+if (btnStartGarage) {
+  btnStartGarage.addEventListener('click', () => {
+    requestTiltFromGesture();
+    audio.unlock();
+    startOverlay.classList.add('hidden');
+    setGarageOpen(true);
+    setGarageTab('paint');
+  });
+}
+
+// First-time Step 1 -> Step 2: Pick driver -> open Garage ("Build your car!") -> Drive
+document.querySelectorAll('[data-pick-driver]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const id = btn.dataset.pickDriver;
+    requestTiltFromGesture();
+    audio.unlock();
+    mountedDriver = await mountCharacter(playerRig, id);
+    if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+    document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.driver === id);
+    });
+    saveCarBuild({ driver: id });
+    carBounceVel = 2.6;
+    audio.playStarChime(3);
+    startOverlay.classList.add('hidden');
+    document.body.classList.add('onboarding-build');
+    setGarageOpen(true);
+    setGarageTab('paint');
+  });
+});
+
+// Mark onboarded as soon as player leaves Garage to drive
+if (btnGarageClose) {
+  btnGarageClose.addEventListener('click', () => {
+    markOnboarded();
+  });
+}
+
+// Persist customization changes automatically
+document.querySelectorAll('#paint-row .swatch').forEach((b) => {
+  b.addEventListener('click', () => {
+    const hex = PALETTE[b.dataset.paint];
+    if (hex) saveCarBuild({ paintHex: hex });
+  });
+});
+document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => {
+  b.addEventListener('click', () => saveCarBuild({ wheels: b.dataset.wheels }));
+});
+document.querySelectorAll('#decal-row .choice-btn').forEach((b) => {
+  b.addEventListener('click', () => saveCarBuild({ decal: b.dataset.decal }));
+});
+document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
+  b.addEventListener('click', () => saveCarBuild({ driver: b.dataset.driver }));
+});
+document.querySelectorAll('#topper-row .choice-btn').forEach((b) => {
+  b.addEventListener('click', () => saveCarBuild({ topper: b.dataset.topper }));
+});
+
 // Apply URL params (for deterministic testing & demos)
-applyTheme(currentTheme, false);
+applyTheme(savedBuild.theme || currentTheme, false);
 applyCameraMode(cameraMode, false);
-if (initGarage) setGarageOpen(true);
+if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); }
 if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); if (earlyStarted) enableLocalTilt(); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)

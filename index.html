@@ -637,6 +637,18 @@
       .mix-bowl { padding: 3px 8px; gap: 4px; font-size: 12px; }
       .mix-dot { width: 18px; height: 18px; }
     }
+
+    .swatch.primary-bucket {
+      display: grid; place-items: center; padding: 3px; overflow: hidden;
+    }
+    .swatch.primary-bucket img {
+      width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.22));
+    }
+    .wheel-pill img { width: 28px; height: 28px; object-fit: contain; pointer-events: none; }
+    @media (max-width: 680px) {
+      .wheel-pill img { width: 24px; height: 24px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -736,9 +748,9 @@
 
     <!-- Tab 2: Instant Splash Paint + Color Mixing -->
     <div class="garage-subtray" data-panel="paint" id="paint-row">
-      <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#E84A43" title="Red"></button>
-      <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#F6C844" title="Yellow"></button>
-      <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#3B9AE1" title="Blue"></button>
+      <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="./art/textures/ui_bucket_red.png" alt="Red" /></button>
+      <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="./art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
+      <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="./art/textures/ui_bucket_blue.png" alt="Blue" /></button>
       <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
         <span class="mix-dot" id="mix-slot-a"></span>
         <span>+</span>
@@ -755,9 +767,9 @@
     <!-- Tab 3: 1-Tap Boing Parts (Wheels, Drivers, Toppers, Stickers) -->
     <div class="garage-subtray" data-panel="parts">
       <div id="wheel-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><span>🏎️</span><span class="wheel-pips">🛣️⚡⚡</span></span></button>
-        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><span>🛞</span><span class="wheel-pips">🛣️🌿</span></span></button>
-        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><span>🚜</span><span class="wheel-pips">🌿⚡⚡</span></span></button>
+        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><img src="./art/textures/ui_wheel_racing.png" alt="Racing" /><span class="wheel-pips">🛣️⚡⚡</span></span></button>
+        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><img src="./art/textures/ui_wheel_classic.png" alt="Balanced" /><span class="wheel-pips">🛣️🌿</span></span></button>
+        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><img src="./art/textures/ui_wheel_monster.png" alt="Monster" /><span class="wheel-pips">🌿⚡⚡</span></span></button>
       </div>
       <div class="tray-divider"></div>
       <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
@@ -907,6 +919,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=28"></script>
+  <script type="module" src="./src/game.js?v=29"></script>
 </body>
 </html>

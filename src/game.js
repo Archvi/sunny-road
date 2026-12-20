@@ -72,8 +72,10 @@ let lastTurnSpokenAt = -10;
 // Input state (merged from keyboard, touch buttons, mobile tilt, and WS iPhone controller)
 const input = { steer: 0, throttle: 0, brake: 0, horn: false };
 const keys = new Set();
-let touchThrottle = 0;
+let autoDrive = false;
 let touchBrake = 0;
+const btnGo = document.getElementById('btn-go');
+function setAutoDrive(on) { autoDrive = !!on; if (btnGo) btnGo.classList.toggle('active', autoDrive); }
 let remoteInput = { connected: false, steer: 0, throttle: 0, brake: 0 };
 let localTiltSteer = null;
 
@@ -284,8 +286,13 @@ function bindHold(id, onDown, onUp) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('pointerleave', up);
 }
-bindHold('btn-go', () => { touchThrottle = 1; }, () => { touchThrottle = 0; });
-bindHold('btn-stop', () => { touchBrake = 1; }, () => { touchBrake = 0; });
+btnGo.addEventListener('click', (e) => {
+  e.preventDefault();
+  audio.unlock();
+  touchBrake = 0;
+  setAutoDrive(!autoDrive);
+});
+bindHold('btn-stop', () => { setAutoDrive(false); touchBrake = 1; }, () => { touchBrake = 0; });
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
@@ -332,6 +339,7 @@ function startGame() {
   audio.unlock();
   enableLocalTilt();
   startOverlay.classList.add('hidden');
+  setAutoDrive(true);
 }
 document.getElementById('btn-play').addEventListener('click', startGame);
 
@@ -440,7 +448,7 @@ function updateInput() {
     input.brake = remoteInput.brake;
   } else {
     input.steer = kSteer !== 0 ? kSteer : (localTiltSteer ?? 0);
-    input.throttle = Math.max(kThrottle, touchThrottle, demoMode ? 1 : 0);
+    input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, autoDrive ? 1 : 0, demoMode ? 1 : 0);
     input.brake = Math.max(kBrake, touchBrake);
   }
 }

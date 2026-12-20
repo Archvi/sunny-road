@@ -148,18 +148,27 @@ function buildStartArch(track) {
   return g;
 }
 
-function buildRollingHills() {
+function buildRollingHills(track) {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: 0x76C873, roughness: 0.95 });
   const ringCount = 22;
   const cx = 48, cz = 10;
   for (let i = 0; i < ringCount; i++) {
     const a = (i / ringCount) * Math.PI * 2;
-    const dist = 165 + (i % 3) * 28;
     const r = 34 + (i % 4) * 12;
+    const maxHorizR = r * 1.5;
+    let dist = 195 + (i % 3) * 28;
+    let hx = cx + Math.cos(a) * dist;
+    let hz = cz + Math.sin(a) * dist;
+    // Push hill radially outward until its outer skirt is at least 32m clear of the road centerline
+    while (Math.hypot(hx - track.closestPoint(hx, hz).x, hz - track.closestPoint(hx, hz).z) < maxHorizR + 36) {
+      dist += 16;
+      hx = cx + Math.cos(a) * dist;
+      hz = cz + Math.sin(a) * dist;
+    }
     const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat);
     hill.scale.set(1.5, 0.45 + (i % 3) * 0.14, 1.3);
-    hill.position.set(cx + Math.cos(a) * dist, -1.5, cz + Math.sin(a) * dist);
+    hill.position.set(hx, -1.5, hz);
     group.add(hill);
   }
   return { group, mat };
@@ -325,7 +334,7 @@ export function buildWorld(scene, track, simState) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const hills = buildRollingHills();
+  const hills = buildRollingHills(track);
   scene.add(hills.group);
 
   const road = buildRoadRibbon(track, getThemeTex("countryside").road);

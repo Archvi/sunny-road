@@ -159,11 +159,40 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   const halfRoad = track.roadWidth * 0.5;
   p.onRoad = Math.abs(p.lateral) <= halfRoad + 0.6;
 
-  const targetMax = p.onRoad ? cfg.maxSpeed : cfg.offroadMaxSpeed;
-  if (brake > 0.05) {
-    p.speed = Math.max(0, p.speed - cfg.brakeDecel * brake * dt);
-  } else if (throttle > 0.05) {
-    p.speed = Math.min(targetMax, p.speed + cfg.accel * throttle * dt);
+  // Sparkle Fairy Elf off-road rescue (Sim FAIRY-BAL: 1.2s past |lat|>6.0m -> 1.4s glide back -> 2.5s cooldown)
+  const f = p.fairy || (p.fairy = { offroadTime: 0, active: false, timer: 0, cooldown: 0 });
+  let fairyPull = false;
+  if (f.cooldown > 0) f.cooldown = Math.max(0, f.cooldown - dt);
+  if (f.active) {
+    f.timer -= dt;
+    if (f.timer <= 0 || Math.abs(p.lateral) < 1.2) {
+      f.active = false;
+      f.timer = 0;
+      f.offroadTime = 0;
+      f.cooldown = 2.5;
+    } else {
+      fairyPull = true;
+    }
+  } else if (f.cooldown <= 0 && Math.abs(p.lateral) > 6.0 && p.speed > 0.3) {
+    f.offroadTime += dt;
+    if (f.offroadTime >= 1.2) {
+      f.active = true;
+      f.timer = 1.4;
+      f.offroadTime = 0;
+      fairyPull = true;
+      state.lastEvent = { type: 'fairy_rescue_start' };
+    }
+  } else {
+    f.offroadTime = Math.max(0, f.offroadTime - dt * 2.0);
+  }
+
+  const effThrottle = fairyPull ? Math.max(throttle, 0.4) : throttle;
+  const effBrake = fairyPull ? 0 : brake;
+  const targetMax = (p.onRoad || fairyPull) ? cfg.maxSpeed : cfg.offroadMaxSpeed;
+  if (effBrake > 0.05) {
+    p.speed = Math.max(0, p.speed - cfg.brakeDecel * effBrake * dt);
+  } else if (effThrottle > 0.05) {
+    p.speed = Math.min(targetMax, p.speed + cfg.accel * effThrottle * dt);
   } else if (state.autoCruise) {
     const cruiseTarget = Math.min(cfg.autoCruiseSpeed, targetMax);
     if (p.speed < cruiseTarget) {
@@ -180,7 +209,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   }
 
   const speedFactor = clamp(p.speed / 4.5, 0, 1);
-  const playerTurn = -p.steer * cfg.maxSteerRate * speedFactor;
+  const playerTurn = fairyPull ? 0 : (-p.steer * cfg.maxSteerRate * speedFactor);
   let turnRate = playerTurn;
 
   if (state.guideEnabled && p.speed > 1.0) {
@@ -212,6 +241,15 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   p.z += fz * p.speed * dt;
   p.wheelSpin += (p.speed / wheelRadius) * dt;
 
+  if (fairyPull) {
+    const cur = track.closestPoint(p.x, p.z);
+    const nextLat = cur.lateral * Math.exp(-2.8 * dt);
+    p.x = cur.x + cur.rx * nextLat;
+    p.z = cur.z + cur.rz * nextLat;
+    const alignErr = wrapAngle(cur.heading - p.heading);
+    p.heading = wrapAngle(p.heading + alignErr * Math.min(1, 5.5 * dt));
+    if (p.speed < 4.5) p.speed = Math.min(4.5, p.speed + 4.0 * dt);
+  }
   const after = track.closestPoint(p.x, p.z);
   if (Math.abs(after.lateral) > cfg.roadGuardHalfWidth) {
     const clampedLat = Math.sign(after.lateral) * cfg.roadGuardHalfWidth;

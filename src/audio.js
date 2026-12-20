@@ -451,6 +451,47 @@ export function createAudio() {
     }
   }
 
+  // Magical sparkling fairy harp chime when the Road Elf swoops in!
+  function playFairyChime() {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    [1046.5, 1318.5, 1568.0, 1975.5, 2093.0].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.11, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g).connect(masterGain);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  // Cheerful soap bubble pop for Car Wash mini-game
+  function playBubblePop(progress = 0.5) {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const base = 360 + progress * 440 + Math.random() * 90;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.9, now + 0.065);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(g).connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
   return {
     unlock,
     speak,
@@ -462,6 +503,8 @@ export function createAudio() {
     playPaintStroke,
     playWrenchClick,
     playPopStamp,
+    playFairyChime,
+    playBubblePop,
     playBlinkerTick,
     playStarChime,
     playLapChime,

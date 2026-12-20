@@ -296,6 +296,7 @@
   <div id="canvas-wrap"></div>
   <canvas id="paint-fx-canvas"></canvas>
   <div id="garage-minigame-bar">
+    <img id="mg-icon" src="./art/textures/ui_tool_brush.png" alt="" style="width:32px;height:32px;object-fit:contain;flex-shrink:0;" />
     <span id="mg-label">🎨 Rub the car!</span>
     <div class="mg-progress-wrap"><div id="mg-fill" class="mg-progress-fill"></div></div>
     <button id="mg-quick" class="mg-quick-btn" title="Splash now">🪣</button>
@@ -361,6 +362,16 @@
       <div class="drawer-tools" style="margin-top:8px">
         <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide Car: ON</button>
         <button id="btn-phone" class="drawer-pill" title="Share & Parent Summary">📱 Share &amp; Parents</button>
+      </div>
+    </div>
+
+    <div class="station">
+      <div class="station-label">🧼 Car Wash & Shine</div>
+      <div class="row">
+        <button id="btn-car-wash" class="choice-btn" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;">
+          <img src="./art/textures/ui_tool_sponge.png" alt="" style="width:24px;height:24px;object-fit:contain;" />
+          <span>Wash with Bubbles!</span>
+        </button>
       </div>
     </div>
 
@@ -460,6 +471,6 @@
   </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=8"></script>
+  <script type="module" src="./src/game.js?v=9"></script>
 </body>
 </html>

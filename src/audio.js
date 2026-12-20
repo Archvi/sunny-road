@@ -4,7 +4,8 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engine:  'engine_loop.mp3',
+  engineLow:  'engine_sport_low.mp3',
+  engineHigh: 'engine_sport_high.mp3',
   horn:    'horn.mp3',
   brake:   'brake.mp3',
   bgm:     'bgm_ukulele.mp3',
@@ -30,14 +31,13 @@ export function createAudio() {
   let masterGain = null;
   let engineSrc = null;
   let engineGain = null;
-  // Porsche 911 GT3 / Flat-6 PDK acoustic engine (1.5x, 3x, 4.5x, 6x crank orders + exhaust formants)
-  let pdkOsc15 = null, pdkGain15 = null;
-  let pdkOsc30 = null, pdkGain30 = null;
-  let pdkOsc45 = null, pdkGain45 = null;
-  let pdkOsc60 = null, pdkGain60 = null;
-  let pdkAirSrc = null, pdkAirFilter = null, pdkAirGain = null;
-  let pdkDriveGain = null, pdkShaper = null;
-  let pdkBodyFormant = null, pdkBarkFormant = null, pdkLP = null, pdkMasterGain = null;
+  // Real CC0 dual-layer sports car engine (Maserati GranTurismo Ferrari V8 Sport Mode, low + high RPM)
+  let sportLowSrc = null, sportLowGain = null, sportLowFilter = null;
+  let sportHighSrc = null, sportHighGain = null;
+  // Continuous brake pad friction + light sporty brake squeal while decelerating
+  let brakePadSrc = null, brakePadFilter = null, brakePadGain = null;
+  let brakeSquealSrc = null, brakeSquealFilter = null, brakeSquealGain = null;
+  let wasBrakingHard = false;
   const GEAR_BOUNDS = [0, 2.6, 5.1, 7.6, 10.1, 12.6, 15.0, 17.2, 20.0];
   let currentGear = 1;
   let smoothedRpm = 950;
@@ -116,80 +116,35 @@ export function createAudio() {
 
   function startSynthEngineAndTires() {
     if (!ctx || !masterGain) return;
-    // 1. Porsche Flat-6 (911 GT3) acoustic engine: pure firing-order sines -> soft exhaust saturation -> dual pipe formants
+    // 1. Continuous brake pad friction + light sporty squeal (active only when braking while moving)
     if (!tireNoiseBuf) {
       tireNoiseBuf = createTireNoiseBuffer(ctx);
     }
-    if (!pdkOsc30) {
-      pdkDriveGain = ctx.createGain();
-      pdkDriveGain.gain.value = 1.4;
-
-      // Gentle asymmetric exhaust saturation curve (warm organic combustion, zero harsh synth buzz)
-      pdkShaper = ctx.createWaveShaper();
-      const curve = new Float32Array(512);
-      for (let i = 0; i < 512; i++) {
-        const x = (i * 2) / 511 - 1;
-        curve[i] = Math.tanh(x * 1.9 + 0.14 * x * x);
-      }
-      pdkShaper.curve = curve;
-      pdkShaper.oversample = '2x';
-
-      // Fixed Porsche rear-exhaust canister + metallic GT3 bark formants
-      pdkBodyFormant = ctx.createBiquadFilter();
-      pdkBodyFormant.type = 'peaking';
-      pdkBodyFormant.frequency.value = 235;
-      pdkBodyFormant.Q.value = 1.5;
-      pdkBodyFormant.gain.value = 5.5;
-
-      pdkBarkFormant = ctx.createBiquadFilter();
-      pdkBarkFormant.type = 'peaking';
-      pdkBarkFormant.frequency.value = 840;
-      pdkBarkFormant.Q.value = 1.9;
-      pdkBarkFormant.gain.value = 4.2;
-
-      pdkLP = ctx.createBiquadFilter();
-      pdkLP.type = 'lowpass';
-      pdkLP.frequency.value = 900;
-      pdkLP.Q.value = 0.7;
-
-      pdkMasterGain = ctx.createGain();
-      pdkMasterGain.gain.value = 0.0;
-
-      pdkDriveGain
-        .connect(pdkShaper)
-        .connect(pdkBodyFormant)
-        .connect(pdkBarkFormant)
-        .connect(pdkLP)
-        .connect(pdkMasterGain)
-        .connect(masterGain);
-
-      const mkOrder = (freq, gainVal) => {
-        const o = ctx.createOscillator();
-        o.type = 'sine';
-        o.frequency.value = freq;
-        const g = ctx.createGain();
-        g.gain.value = gainVal;
-        o.connect(g).connect(pdkDriveGain);
-        o.start();
-        return [o, g];
-      };
-      [pdkOsc15, pdkGain15] = mkOrder(24, 0.34);  // 1.5x boxer half-order growl
-      [pdkOsc30, pdkGain30] = mkOrder(48, 0.72);  // 3.0x primary flat-6 firing fundamental
-      [pdkOsc45, pdkGain45] = mkOrder(72, 0.18);  // 4.5x boxer rasp under load
-      [pdkOsc60, pdkGain60] = mkOrder(96, 0.24);  // 6.0x GT3 high-RPM singing howl
-
-      // Subtle exhaust-gas air breath so it sounds mechanical and alive
-      pdkAirSrc = ctx.createBufferSource();
-      pdkAirSrc.buffer = tireNoiseBuf;
-      pdkAirSrc.loop = true;
-      pdkAirFilter = ctx.createBiquadFilter();
-      pdkAirFilter.type = 'bandpass';
-      pdkAirFilter.frequency.value = 720;
-      pdkAirFilter.Q.value = 1.6;
-      pdkAirGain = ctx.createGain();
-      pdkAirGain.gain.value = 0.0;
-      pdkAirSrc.connect(pdkAirFilter).connect(pdkAirGain).connect(pdkDriveGain);
-      pdkAirSrc.start();
+    if (!brakePadSrc) {
+      brakePadSrc = ctx.createBufferSource();
+      brakePadSrc.buffer = tireNoiseBuf;
+      brakePadSrc.loop = true;
+      brakePadFilter = ctx.createBiquadFilter();
+      brakePadFilter.type = 'bandpass';
+      brakePadFilter.frequency.value = 1100;
+      brakePadFilter.Q.value = 1.4;
+      brakePadGain = ctx.createGain();
+      brakePadGain.gain.value = 0.0;
+      brakePadSrc.connect(brakePadFilter).connect(brakePadGain).connect(masterGain);
+      brakePadSrc.start();
+    }
+    if (!brakeSquealSrc) {
+      brakeSquealSrc = ctx.createBufferSource();
+      brakeSquealSrc.buffer = tireNoiseBuf;
+      brakeSquealSrc.loop = true;
+      brakeSquealFilter = ctx.createBiquadFilter();
+      brakeSquealFilter.type = 'bandpass';
+      brakeSquealFilter.frequency.value = 2350;
+      brakeSquealFilter.Q.value = 9.5;
+      brakeSquealGain = ctx.createGain();
+      brakeSquealGain.gain.value = 0.0;
+      brakeSquealSrc.connect(brakeSquealFilter).connect(brakeSquealGain).connect(masterGain);
+      brakeSquealSrc.start();
     }
     // 2. Tire road roll, off-road gravel/grass rumble, and cornering scuff
     if (!tireNoiseBuf) {
@@ -247,7 +202,7 @@ export function createAudio() {
         if (!ctx) return;
         const buf = await ctx.decodeAudioData(arr);
         buffers.set(key, buf);
-        if (key === 'engine') startEngineLoop();
+        if (key === 'engineLow' || key === 'engineHigh') startEngineLoop();
         if (key === 'bgm') startBgmLoop();
         if (key === 'birds' || key === 'waves') startAmbienceLoops();
       } catch {
@@ -257,16 +212,30 @@ export function createAudio() {
   }
 
   function startEngineLoop() {
-    // Replaced by dedicated Porsche Flat-6 PDK acoustic engine (skip old low truck loop)
-    return;
-    engineGain = ctx.createGain();
-    engineGain.gain.value = 0.08;
-    engineSrc = ctx.createBufferSource();
-    engineSrc.buffer = buffers.get('engine');
-    engineSrc.loop = true;
-    engineSrc.playbackRate.value = 0.85;
-    engineSrc.connect(engineGain).connect(masterGain);
-    engineSrc.start();
+    if (!ctx || !masterGain) return;
+    if (!sportLowSrc && buffers.has('engineLow')) {
+      sportLowFilter = ctx.createBiquadFilter();
+      sportLowFilter.type = 'lowpass';
+      sportLowFilter.frequency.value = 2200;
+      sportLowGain = ctx.createGain();
+      sportLowGain.gain.value = 0.0;
+      sportLowSrc = ctx.createBufferSource();
+      sportLowSrc.buffer = buffers.get('engineLow');
+      sportLowSrc.loop = true;
+      sportLowSrc.playbackRate.value = 0.90;
+      sportLowSrc.connect(sportLowFilter).connect(sportLowGain).connect(masterGain);
+      sportLowSrc.start();
+    }
+    if (!sportHighSrc && buffers.has('engineHigh')) {
+      sportHighGain = ctx.createGain();
+      sportHighGain.gain.value = 0.0;
+      sportHighSrc = ctx.createBufferSource();
+      sportHighSrc.buffer = buffers.get('engineHigh');
+      sportHighSrc.loop = true;
+      sportHighSrc.playbackRate.value = 0.78;
+      sportHighSrc.connect(sportHighGain).connect(masterGain);
+      sportHighSrc.start();
+    }
   }
 
   function startBgmLoop() {
@@ -369,7 +338,7 @@ export function createAudio() {
 
   function updateDriving(speed, offroad, throttle = 0, brake = 0, steer = 0, jumpY = 0, paused = false) {
     if (!ctx) return;
-    if (!engineSrc && buffers.has('engine')) startEngineLoop();
+    if ((!sportLowSrc && buffers.has('engineLow')) || (!sportHighSrc && buffers.has('engineHigh'))) startEngineLoop();
     if (!tireRollSrc) startSynthEngineAndTires();
 
     const now = ctx.currentTime;
@@ -415,29 +384,38 @@ export function createAudio() {
     const rpmNorm = Math.max(0, Math.min(1, (smoothedRpm - 950) / 7250));
     const highRevBloom = Math.max(0, (rpmNorm - 0.38) / 0.62); // GT3 upper howl kicks in above ~4,000 RPM
 
-    if (pdkOsc30 && pdkMasterGain) {
-      const tc = 0.032;
-      pdkOsc15.frequency.setTargetAtTime(fCrank * 1.5, now, tc);
-      pdkOsc30.frequency.setTargetAtTime(fCrank * 3.0, now, tc);
-      pdkOsc45.frequency.setTargetAtTime(fCrank * 4.5, now, tc);
-      pdkOsc60.frequency.setTargetAtTime(fCrank * 6.0, now, tc);
-
-      // Harmonic balance shifts from warm boxer growl (low RPM) to singing GT3 wail (high RPM)
-      pdkGain15.gain.setTargetAtTime(0.36 - highRevBloom * 0.10, now, 0.06);
-      pdkGain30.gain.setTargetAtTime(0.72, now, 0.06);
-      pdkGain45.gain.setTargetAtTime(0.12 + thr * 0.14 + highRevBloom * 0.08, now, 0.06);
-      pdkGain60.gain.setTargetAtTime(0.14 + highRevBloom * 0.44 + thr * 0.08, now, 0.06);
-
-      // Exhaust-gas breath & saturation drive respond to throttle load
-      pdkAirFilter.frequency.setTargetAtTime(620 + rpmNorm * 1050, now, 0.06);
-      pdkAirGain.gain.setTargetAtTime(0.03 + rpmNorm * 0.09 + thr * 0.08, now, 0.06);
-      pdkDriveGain.gain.setTargetAtTime(1.15 + rpmNorm * 0.65 + thr * 0.45, now, 0.06);
-      pdkLP.frequency.setTargetAtTime(720 + rpmNorm * 1850 + thr * 420, now, 0.05);
-
-      const masterTarget = (muted || paused)
+    // 1. Real CC0 dual-layer sports car engine (low Sport-Mode purr -> high-RPM supercar roar)
+    if (sportLowSrc && sportLowGain && sportLowFilter) {
+      const lowRate = 0.88 + rpmNorm * 1.12;
+      const lowMix = 1.0 - highRevBloom * 0.42;
+      const lowGain = (muted || paused)
         ? 0.0
-        : (0.075 + rpmNorm * 0.125 + thr * 0.045 + revBoost * 0.04) * shiftCut;
-      pdkMasterGain.gain.setTargetAtTime(masterTarget, now, 0.045);
+        : (0.14 + rpmNorm * 0.24 + thr * 0.09 + revBoost * 0.14) * lowMix * shiftCut;
+      sportLowSrc.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(2.15, lowRate)), now, 0.045);
+      sportLowFilter.frequency.setTargetAtTime(1600 + rpmNorm * 3600 + thr * 800, now, 0.06);
+      sportLowGain.gain.setTargetAtTime(lowGain, now, 0.045);
+    }
+    if (sportHighSrc && sportHighGain) {
+      const highRate = 0.74 + rpmNorm * 0.56;
+      const highGain = (muted || paused)
+        ? 0.0
+        : (highRevBloom * (0.18 + thr * 0.10 + revBoost * 0.14)) * shiftCut;
+      sportHighSrc.playbackRate.setTargetAtTime(Math.max(0.68, Math.min(1.42, highRate)), now, 0.045);
+      sportHighGain.gain.setTargetAtTime(highGain, now, 0.05);
+    }
+
+    // 2. Tactile brake sound (continuous pad friction + light sporty squeal while braking & moving)
+    const brakingMoving = !muted && !paused && !airborne && brk > 0.15 && absSpeed > 0.45;
+    if (brakingMoving && !wasBrakingHard && absSpeed > 2.2) {
+      playSample('brake', { gain: 0.34, rate: 0.92 + sp * 0.22 });
+    }
+    wasBrakingHard = brakingMoving;
+    if (brakePadFilter && brakePadGain && brakeSquealFilter && brakeSquealGain) {
+      const brakeIntensity = brakingMoving ? brk * Math.min(1, absSpeed / 7.5) : 0;
+      brakePadFilter.frequency.setTargetAtTime(850 + sp * 700, now, 0.05);
+      brakePadGain.gain.setTargetAtTime(brakeIntensity * 0.22, now, 0.045);
+      brakeSquealFilter.frequency.setTargetAtTime(2150 + sp * 520, now, 0.05);
+      brakeSquealGain.gain.setTargetAtTime(brakeIntensity * (absSpeed > 2.0 ? 0.085 : 0.03), now, 0.045);
     }
 
     // 3. Asphalt tire rolling sound (scales smoothly with wheel speed; silent when parked or airborne)

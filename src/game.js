@@ -214,13 +214,7 @@ function setGarageTab(tab) {
     if (sim.player.dirt < 0.35) {
       // Auto-splash playful mud (Sim spec: <0.35 -> 0.65) so Wash always has mud spots to scrub!
       setPlayerDirt(sim, 0.65);
-      if (debugPanel && debugPanel.classList.contains('open')) {
-    if (dbgRawDeg) dbgRawDeg.textContent = latestRawTiltDeg.toFixed(1) + '°';
-    if (dbgSteer) dbgSteer.textContent = (input.steer || 0).toFixed(2);
-    if (dbgSpeed) dbgSpeed.textContent = (sim.player.speed || 0).toFixed(1);
-    if (dbgPerm) dbgPerm.textContent = motionPermissionState;
-  }
-  setCarDirt(playerRig, sim.player.dirt, currentTheme);
+      setCarDirt(playerRig, sim.player.dirt, currentTheme);
     }
     washScrub = 0;
     activeMiniGame = { type: 'wash', progress: 0 };
@@ -779,8 +773,13 @@ function enableLocalTilt() {
     } else {
       rawAngle = (e.gamma ?? 0);
     }
-    smoothedTilt += (rawAngle - smoothedTilt) * 0.45;
-    localTiltSteer = mapTiltToSteer(smoothedTilt);
+    latestRawTiltDeg = rawAngle;
+    const sm = sim.cfg.tiltSmooth ?? 0.45;
+    smoothedTilt += (rawAngle - smoothedTilt) * sm;
+    localTiltSteer = mapTiltToSteer(smoothedTilt, {
+      deadzoneDeg: sim.cfg.tiltDeadzoneDeg,
+      maxDeg: sim.cfg.tiltMaxDeg,
+    });
   });
   }
 }
@@ -927,6 +926,27 @@ if (btnReqTilt) {
   btnReqTilt.addEventListener('click', () => {
     tiltListening = false;
     earlyPermissionPromise = null;
+    motionPermissionState = 'requesting...';
+    if (dbgPerm) dbgPerm.textContent = motionPermissionState;
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      const reqs = [DeviceMotionEvent.requestPermission()];
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        reqs.push(DeviceOrientationEvent.requestPermission().catch(() => 'denied'));
+      }
+      earlyPermissionPromise = Promise.all(reqs).then(([mRes, oRes]) => {
+        const res = (mRes === 'granted' || oRes === 'granted') ? 'granted' : (mRes || 'denied');
+        motionPermissionState = res;
+        btnReqTilt.textContent = res === 'granted' ? '✅ Tilt Sensor Active!' : '❌ Denied (reopen tab to retry)';
+        return res;
+      }).catch((err) => {
+        motionPermissionState = 'err:' + (err && err.name ? err.name : 'denied');
+        btnReqTilt.textContent = '❌ Motion blocked — check Safari settings';
+        return 'denied';
+      });
+    } else {
+      motionPermissionState = 'auto';
+      btnReqTilt.textContent = '✅ Tilt Active (no prompt needed)';
+    }
     enableLocalTilt();
   });
 }
@@ -1050,6 +1070,13 @@ function animate(now) {
 
   updateInput();
   stepSim(sim, track, input, dt);
+
+  if (debugPanel && debugPanel.classList.contains('open')) {
+    if (dbgRawDeg) dbgRawDeg.textContent = latestRawTiltDeg.toFixed(1) + '°';
+    if (dbgSteer) dbgSteer.textContent = (input.steer || 0).toFixed(2);
+    if (dbgSpeed) dbgSpeed.textContent = (sim.player.speed || 0).toFixed(1);
+    if (dbgPerm) dbgPerm.textContent = motionPermissionState;
+  }
 
   if (sim.lastEvent) {
     if (sim.lastEvent.type === 'star_collected') {

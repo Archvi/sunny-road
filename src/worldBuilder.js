@@ -10,7 +10,7 @@ export const THEMES = {
     road: './art/textures/road_asphalt.png',
     ground: './art/textures/grass_meadow.png',
     sky: './art/textures/sky_gradient.png',
-    heroGlb: './art/props/prop_barn.glb',
+    heroGlb: './art/props/prop_barn.glb?v=34',
     heroScale: 1.5,
     fog: 0xD9F2FF,
     hillColor: 0x76C873,
@@ -25,7 +25,7 @@ export const THEMES = {
     road: './art/textures/road_city.png',
     ground: './art/textures/ground_city.png',
     sky: './art/textures/sky_city.png',
-    heroGlb: './art/props/prop_icecream_shop.glb',
+    heroGlb: './art/props/prop_icecream_shop.glb?v=34',
     heroScale: 1.5,
     fog: 0xE6F3FF,
     hillColor: 0x9BD1E5,
@@ -40,7 +40,7 @@ export const THEMES = {
     road: './art/textures/road_beach.png',
     ground: './art/textures/ground_beach.png',
     sky: './art/textures/sky_beach.png',
-    heroGlb: './art/props/prop_lighthouse.glb',
+    heroGlb: './art/props/prop_lighthouse.glb?v=34',
     heroScale: 1.45,
     fog: 0xD8F8FF,
     hillColor: 0x5CC8DF,
@@ -55,7 +55,7 @@ export const THEMES = {
     road: './art/textures/road_dino.png',
     ground: './art/textures/ground_dino.png',
     sky: './art/textures/sky_dino.png',
-    heroGlb: './art/props/prop_dino.glb',
+    heroGlb: './art/props/prop_dino.glb?v=34',
     heroScale: 1.45,
     fog: 0xE8F5D8,
     hillColor: 0x62B066,
@@ -656,7 +656,71 @@ export function buildWorld(scene, track, simState) {
   });
 
   const lightRigs = (simState.roadEncounters?.lights || []).map((lt) => makeTrafficLightRig(lt));
-  const helperRigs = (simState.roadEncounters?.helpers || []).map((h, i) => makeRoadsideHelperRig(h, i));
+  // Load Rig's 5 new Phase 2 Road Play GLBs (Boost Pad, Mud Puddle, Jump Ramp, Rainbow Balloons, Wave Duck)
+  const loadRoadProp = (url, cb) => {
+    gltfLoader.load(url, (gltf) => {
+      gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      cb(gltf.scene);
+    }, undefined, () => {});
+  };
+  const encInit = simState.roadEncounters || {};
+  loadRoadProp('./art/props/prop_boost_pad.glb?v=34', (sceneObj) => {
+    for (const bp of (encInit.boostPads || [])) {
+      const m = sceneObj.clone(true);
+      m.position.set(bp.x, 0.055, bp.z);
+      m.rotation.y = bp.heading + Math.PI;
+      encounterGroup.add(m);
+    }
+  });
+  loadRoadProp('./art/props/prop_puddle.glb?v=34', (sceneObj) => {
+    for (const pd of (encInit.puddles || [])) {
+      const m = sceneObj.clone(true);
+      m.position.set(pd.x, 0.055, pd.z);
+      m.rotation.y = pd.heading;
+      encounterGroup.add(m);
+    }
+  });
+  loadRoadProp('./art/props/prop_ramp.glb?v=34', (sceneObj) => {
+    for (const rm of (encInit.ramps || [])) {
+      const m = sceneObj.clone(true);
+      m.position.set(rm.x, 0.045, rm.z);
+      m.rotation.y = rm.heading + Math.PI;
+      encounterGroup.add(m);
+    }
+  });
+  const balloonRigs = (encInit.balloons || []).map((b) => {
+    const g = new THREE.Group();
+    g.position.set(b.x, 0.05, b.z);
+    encounterGroup.add(g);
+    return g;
+  });
+  const balloonPalette = [0xFF5D8F, 0xFFD93D, 0x4CC9F0];
+  loadRoadProp('./art/props/prop_road_balloon.glb?v=34', (sceneObj) => {
+    balloonRigs.forEach((host, idx) => {
+      const m = sceneObj.clone(true);
+      const col = balloonPalette[idx % balloonPalette.length];
+      m.traverse((o) => {
+        if (o.isMesh && (o.name === 'balloon_body' || o.name === 'balloon_knot')) {
+          o.material = o.material.clone();
+          o.material.color.setHex(col);
+        }
+      });
+      host.add(m);
+    });
+  });
+  const helperRigs = (simState.roadEncounters?.helpers || []).map((h, i) => {
+    const fallback = makeRoadsideHelperRig(h, i);
+    loadRoadProp('./art/props/prop_wave_duck.glb?v=34', (sceneObj) => {
+      const m = sceneObj.clone(true);
+      m.scale.setScalar(1.25);
+      while (fallback.bodyRoot.children.length) fallback.bodyRoot.remove(fallback.bodyRoot.children[0]);
+      fallback.bodyRoot.add(m);
+      fallback.duckHead = m.getObjectByName('head') || null;
+      fallback.armL = m.getObjectByName('wing_l') || fallback.armL;
+      fallback.armR = m.getObjectByName('wing_r') || fallback.armR;
+    });
+    return fallback;
+  });
 
   function updateEncounters(encounters, time) {
     if (!encounters) return;
@@ -687,6 +751,17 @@ export function buildWorld(scene, track, simState) {
       rig.yellowMat.emissiveIntensity = lt.color === 'yellow' ? 2.4 : 0.08;
       rig.greenMat.emissiveIntensity = lt.color === 'green' ? 2.2 : 0.08;
       rig.head.scale.setScalar(lt.color === 'red' ? 1.0 + Math.sin(time * 8) * 0.04 : 1.0);
+    }
+    // 2b. Poppable rainbow road balloons
+    for (let i = 0; i < (encounters.balloons || []).length; i++) {
+      const b = encounters.balloons[i];
+      const host = balloonRigs[i];
+      if (!host) continue;
+      host.visible = !b.popped;
+      if (host.visible) {
+        host.position.y = 0.05 + Math.sin(time * 3.5 + i * 1.4) * 0.14;
+        host.rotation.z = Math.sin(time * 2.2 + i) * 0.08;
+      }
     }
     // 3. Roadside waving helpers
     for (let i = 0; i < encounters.helpers.length; i++) {

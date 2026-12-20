@@ -288,6 +288,18 @@ export function bindCarRig(root, baseWheelR = 0.38) {
   const dashBlink = ensureDashBlinkers(root);
   const chassisGroupFound = find('chassis_group');
   const mudSplatters = ensureMudSplatters(root, chassisGroupFound);
+  const cabinGlass = find('cabin_glass');
+  if (cabinGlass) {
+    cabinGlass.traverse((o) => {
+      if (o.isMesh && o.material) {
+        o.material.transparent = true;
+        o.material.opacity = 0.14;
+        o.material.roughness = 0.06;
+        o.material.depthWrite = false;
+        o.material.needsUpdate = true;
+      }
+    });
+  }
   const wheels = {
     fl: find('wheel_fl'),
     fr: find('wheel_fr'),

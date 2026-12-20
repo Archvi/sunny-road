@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createTrack } from './track.js?v=33';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=33';
+import { createTrack } from './track.js?v=34';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=34';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -12,10 +12,10 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=33';
-import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=33';
-import { buildWorld, THEMES } from './worldBuilder.js?v=33';
-import { createAudio } from './audio.js?v=33';
+} from './carBuilder.js?v=34';
+import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=34';
+import { buildWorld, THEMES } from './worldBuilder.js?v=34';
+import { createAudio } from './audio.js?v=34';
 
 const params = new URLSearchParams(location.search);
 const startOverlayEarly = document.getElementById('start-overlay');
@@ -64,8 +64,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('./art/car_player.glb?v=33', 'player', PALETTE.playerRed),
-  loadCarOrFallback('./art/car_guide.glb?v=33', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('./art/car_player.glb?v=34', 'player', PALETTE.playerRed),
+  loadCarOrFallback('./art/car_guide.glb?v=34', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -1049,12 +1049,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=33',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=33', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=33',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=33',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=33', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=33', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=34',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=34', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=34',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=34',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=34', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=34', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1245,6 +1245,10 @@ if (qaEnc && sim.roadEncounters) {
   if (qaEnc === 'ducks' && sim.roadEncounters.ducks[0]) targetS = Math.max(0, sim.roadEncounters.ducks[0].s - 10);
   if (qaEnc === 'light' && sim.roadEncounters.lights[0]) targetS = Math.max(0, sim.roadEncounters.lights[0].s - 12);
   if (qaEnc === 'helper' && sim.roadEncounters.helpers[0]) targetS = Math.max(0, sim.roadEncounters.helpers[0].s - 10);
+  if (qaEnc === 'boost' && sim.roadEncounters.boostPads?.[0]) targetS = Math.max(0, sim.roadEncounters.boostPads[0].s - 10);
+  if (qaEnc === 'puddle' && sim.roadEncounters.puddles?.[0]) targetS = Math.max(0, sim.roadEncounters.puddles[0].s - 10);
+  if (qaEnc === 'ramp' && sim.roadEncounters.ramps?.[0]) targetS = Math.max(0, sim.roadEncounters.ramps[0].s - 12);
+  if (qaEnc === 'balloons' && sim.roadEncounters.balloons?.[0]) targetS = Math.max(0, sim.roadEncounters.balloons[0].s - 10);
   if (targetS !== null) {
     const sp = track.sampleAtDistance(targetS);
     sim.player.x = sp.x; sim.player.z = sp.z; sim.player.heading = sp.heading; sim.player.trackS = targetS; sim.player.speed = 6.5;
@@ -1570,6 +1574,26 @@ function animate(now) {
       carBounceVel = Math.max(carBounceVel, 2.6);
       if (mountedDriver) mountedDriver.cheerTimer = 1.5;
       recordSkill('Red Light / Green Light');
+    } else if (ev.type === 'boost_pad') {
+      showRoadEvent('⚡ TURBO BOOST!', 'green');
+      audio.playStarChime?.(8);
+      carBounceVel = Math.max(carBounceVel, 2.4);
+      spawnExhaustPuff?.(5);
+      if (mountedDriver) mountedDriver.cheerTimer = 1.4;
+    } else if (ev.type === 'mud_puddle') {
+      showRoadEvent(ev.wheelSize === 'big' ? '💦 Monster Splash! Plowed Right Through!' : '💦 Muddy Splash! Wash in Garage!');
+      audio.playPop?.();
+      carBounceVel = Math.max(carBounceVel, 1.8);
+    } else if (ev.type === 'ramp_jump') {
+      showRoadEvent('🌈 WOOHOO! Rainbow Jump!', 'green');
+      audio.playFairyChime?.();
+      if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+    } else if (ev.type === 'balloon_pop') {
+      starCountEl.textContent = `${ev.count} / 10`;
+      audio.playPop?.();
+      audio.playStarChime?.(ev.count);
+      showRoadEvent('🎈 POP! +1 ⭐', 'green');
+      if (mountedDriver) mountedDriver.cheerTimer = 1.3;
     } else if (ev.type === 'helper_wave') {
       starCountEl.textContent = `${ev.count} / 10`;
       audio.playStarChime(ev.count);
@@ -1580,7 +1604,7 @@ function animate(now) {
   }
 
   // Sync Player Car
-  playerRig.root.position.set(sim.player.x, 0, sim.player.z);
+  playerRig.root.position.set(sim.player.x, sim.player.jumpY || 0, sim.player.z);
   playerRig.root.rotation.y = sim.player.heading;
   carBounceY += carBounceVel * dt * 8;
   carBounceVel -= carBounceY * dt * 28;

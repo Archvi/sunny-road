@@ -89,64 +89,43 @@ function forwardTrackDist(fromS, toS, totalLength) {
 
 function buildRoadEncounters(track) {
   const L = track.totalLength;
-  const ducks = [0.22, 0.68].map((frac, i) => {
-    const s = L * frac;
-    const sp = track.sampleAtDistance(s);
-    return {
-      id: i + 1,
-      s,
-      x: sp.x,
-      z: sp.z,
-      rx: sp.rx,
-      rz: sp.rz,
-      heading: sp.heading,
-      dir: i % 2 === 0 ? 1 : -1,
-      phase: 'idle',
-      progress: 0,
-      quackBoost: false,
-      rewarded: false,
-    };
+  const at = (sMeters) => {
+    const s = Math.min(L - 5, sMeters);
+    return { s, sp: track.sampleAtDistance(s) };
+  };
+  const boostPads = [112].map((sM, i) => {
+    const { s, sp } = at(sM);
+    return { id: i + 1, s, x: sp.x, z: sp.z, heading: sp.heading, cooldown: 0 };
   });
-  const lights = [0.44, 0.86].map((frac, i) => {
-    const s = L * frac;
-    const sp = track.sampleAtDistance(s);
-    return {
-      id: i + 1,
-      s,
-      x: sp.x,
-      z: sp.z,
-      rx: sp.rx,
-      rz: sp.rz,
-      heading: sp.heading,
-      color: 'green',
-      timer: 0,
-      armed: true,
-      rewarded: false,
-    };
+  const lights = [180].map((sM, i) => {
+    const { s, sp } = at(sM);
+    return { id: i + 1, s, x: sp.x, z: sp.z, rx: sp.rx, rz: sp.rz, heading: sp.heading, color: 'green', timer: 0, armed: true, rewarded: false };
   });
-  const helpers = [
-    { frac: 0.12, side: 1 },
-    { frac: 0.55, side: -1 },
-    { frac: 0.78, side: 1 },
-  ].map((spec, i) => {
-    const s = L * spec.frac;
-    const sp = track.sampleAtDistance(s);
-    const off = track.roadWidth * 0.5 + 3.4;
-    const hx = sp.x + sp.rx * spec.side * off;
-    const hz = sp.z + sp.rz * spec.side * off;
-    return {
-      id: i + 1,
-      s,
-      side: spec.side,
-      x: hx,
-      z: hz,
-      heading: Math.atan2(sp.x - hx, sp.z - hz),
-      waving: 0,
-      celebrating: 0,
-      rewarded: false,
-    };
+  const puddles = [225].map((sM, i) => {
+    const { s, sp } = at(sM);
+    return { id: i + 1, s, x: sp.x, z: sp.z, heading: sp.heading, cooldown: 0 };
   });
-  return { ducks, lights, helpers };
+  const ramps = [282].map((sM, i) => {
+    const { s, sp } = at(sM);
+    return { id: i + 1, s, x: sp.x, z: sp.z, heading: sp.heading, cooldown: 0 };
+  });
+  const ducks = [390].map((sM, i) => {
+    const { s, sp } = at(sM);
+    return { id: i + 1, s, x: sp.x, z: sp.z, rx: sp.rx, rz: sp.rz, heading: sp.heading, dir: 1, phase: 'idle', progress: 0, quackBoost: false, rewarded: false };
+  });
+  const balloons = [-2.2, 0, 2.2].map((lane, i) => {
+    const { s, sp } = at(452 + (i - 1) * 1.4);
+    return { id: i + 1, s, lane, x: sp.x + sp.rx * lane, z: sp.z + sp.rz * lane, heading: sp.heading, popped: false };
+  });
+  const helpers = [500].map((sM, i) => {
+    const { s, sp } = at(sM);
+    const side = 1;
+    const off = track.roadWidth * 0.5 + 3.2;
+    const hx = sp.x + sp.rx * side * off;
+    const hz = sp.z + sp.rz * side * off;
+    return { id: i + 1, s, side, x: hx, z: hz, heading: Math.atan2(sp.x - hx, sp.z - hz), waving: 0, celebrating: 0, rewarded: false };
+  });
+  return { boostPads, lights, puddles, ramps, ducks, balloons, helpers };
 }
 
 export function applyTuning(state, { wheelSize, engineTier } = {}) {
@@ -194,6 +173,10 @@ export function createSimState(track, configOverrides = {}) {
       onRoad: true,
       honking: false,
       halfwayPassed: false,
+      boostTimer: 0,
+      puddleDragTimer: 0,
+      jumpY: 0,
+      jumpVy: 0,
     },
     guide: {
       x: guideStart.x,
@@ -254,7 +237,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     } else {
       fairyPull = true;
     }
-  } else if (f.cooldown <= 0 && Math.abs(p.lateral) > 6.0 && p.speed > 0.3) {
+  } else if (f.cooldown <= 0 && (p.boostTimer || 0) <= 0 && (p.jumpY || 0) <= 0.05 && Math.abs(p.lateral) > 6.0 && p.speed > 0.3) {
     f.offroadTime += dt;
     if (f.offroadTime >= 1.2) {
       f.active = true;
@@ -269,7 +252,15 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
 
   const effThrottle = fairyPull ? Math.max(throttle, 0.4) : throttle;
   const effBrake = fairyPull ? 0 : brake;
-  const targetMax = (p.onRoad || fairyPull) ? cfg.maxSpeed : cfg.offroadMaxSpeed;
+  if ((p.boostTimer || 0) > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
+  if ((p.puddleDragTimer || 0) > 0) p.puddleDragTimer = Math.max(0, p.puddleDragTimer - dt);
+  let targetMax = (p.onRoad || fairyPull) ? cfg.maxSpeed : cfg.offroadMaxSpeed;
+  if (p.boostTimer > 0) {
+    targetMax += Math.min(4.5, cfg.maxSpeed * 0.35);
+  } else if (p.puddleDragTimer > 0) {
+    const dragMult = state.tuning.wheelSize === 'big' ? 0.95 : state.tuning.wheelSize === 'small' ? 0.55 : 0.75;
+    targetMax *= dragMult;
+  }
   if (effBrake > 0.05) {
     p.speed = Math.max(0, p.speed - cfg.brakeDecel * effBrake * dt);
   } else if (effThrottle > 0.05) {
@@ -289,28 +280,65 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
     p.speed = Math.max(cfg.offroadMaxSpeed, p.speed - 5.0 * dt);
   }
 
-  // Phase 2 Road Play: polite auto-yield for crossing ducklings & red traffic lights (zero punishment!)
+  // Phase 2 Road Play: Sim-verified 7-prop loop (Boost, Traffic Light, Mud Puddle, Jump Ramp, Ducklings, Balloons, Wave Duck)
   let yieldActive = false;
   if (state.roadEncounters) {
     const L = track.totalLength;
-    for (const d of state.roadEncounters.ducks) {
+    const enc = state.roadEncounters;
+
+    // 1. Boost Pad (s=112m): +35% speed (cap +4.5 m/s) for 1.8s
+    for (const bp of (enc.boostPads || [])) {
+      if (bp.cooldown > 0) bp.cooldown = Math.max(0, bp.cooldown - dt);
+      if (bp.cooldown <= 0 && Math.hypot(p.x - bp.x, p.z - bp.z) < 3.4) {
+        bp.cooldown = 3.0;
+        p.boostTimer = 1.8;
+        p.speed = Math.min(cfg.maxSpeed + Math.min(4.5, cfg.maxSpeed * 0.35), Math.max(p.speed + 3.2, cfg.maxSpeed * 1.25));
+        emit({ type: 'boost_pad', id: bp.id });
+      }
+    }
+
+    // 2. Mud Puddle (s=225m): +0.28 dirt splash + 1.0s wheel-aware drag
+    for (const pd of (enc.puddles || [])) {
+      if (pd.cooldown > 0) pd.cooldown = Math.max(0, pd.cooldown - dt);
+      if (pd.cooldown <= 0 && Math.hypot(p.x - pd.x, p.z - pd.z) < 3.2) {
+        pd.cooldown = 3.0;
+        p.dirt = clamp((p.dirt || 0) + 0.28, 0, 1);
+        p.puddleDragTimer = 1.0;
+        emit({ type: 'mud_puddle', id: pd.id, wheelSize: state.tuning.wheelSize });
+      }
+    }
+
+    // 3. Rainbow Jump Ramp (s=282m): vy=5.2 m/s, g=18 m/s^2 -> 0.58s hang time
+    for (const rm of (enc.ramps || [])) {
+      if (rm.cooldown > 0) rm.cooldown = Math.max(0, rm.cooldown - dt);
+      if (rm.cooldown <= 0 && (p.jumpY || 0) <= 0.05 && Math.hypot(p.x - rm.x, p.z - rm.z) < 3.2 && p.speed > 3.0) {
+        rm.cooldown = 3.0;
+        p.jumpVy = 5.2;
+        p.jumpY = 0.08;
+        emit({ type: 'ramp_jump', id: rm.id });
+      }
+    }
+
+    // 4. Duckling Crossing (s=390m): triggerLead=34m, stopBuffer=6.0m, duckWait=4.0s (honk speeds up)
+    for (const d of (enc.ducks || [])) {
       const ahead = forwardTrackDist(closest.s, d.s, L);
-      if (d.phase === 'idle' && ahead >= 3.0 && ahead <= 24.0 && p.speed > 0.5) {
+      if (d.phase === 'idle' && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
         d.phase = 'crossing';
-        d.progress = 0.22;
+        d.progress = 0.18;
         d.quackBoost = false;
         emit({ type: 'ducks_crossing', id: d.id });
       }
       if (d.phase === 'crossing') {
-        if (p.honking && ahead >= -2.0 && ahead <= 22.0 && !d.quackBoost) {
+        if (p.honking && ahead >= -2.0 && ahead <= 24.0 && !d.quackBoost) {
           d.quackBoost = true;
           emit({ type: 'ducks_honk_boost', id: d.id });
         }
-        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.78 : 0.52));
-        if (d.progress < 0.85 && ahead >= 1.5 && ahead <= 12.5) {
+        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.42 : 0.25));
+        if (d.progress < 0.88 && ahead >= 1.0 && ahead <= 24.0) {
           yieldActive = true;
-          const cap = Math.max(0, (ahead - 3.5) * 0.85);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 16.0 * dt);
+          const distToStop = Math.max(0, ahead - 6.0);
+          const cap = Math.sqrt(2 * 10.0 * distToStop);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 10.5 * dt);
         }
         if (d.progress >= 1) {
           d.phase = 'cleared';
@@ -323,24 +351,25 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
         }
       }
     }
-    for (const lt of state.roadEncounters.lights) {
+
+    // 5. Friendly Traffic Light (s=180m): triggerLead=34m, stopBuffer=6.0m, lightWait=3.5s
+    for (const lt of (enc.lights || [])) {
       const ahead = forwardTrackDist(closest.s, lt.s, L);
-      if (lt.armed && ahead >= 4.0 && ahead <= 23.0 && p.speed > 0.5) {
+      if (lt.armed && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
         lt.armed = false;
         lt.color = 'red';
-        lt.timer = 1.95;
+        lt.timer = 3.5;
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {
         const stoppedOrBraking = brake > 0.1 || p.speed < 1.5;
         lt.timer -= dt * (stoppedOrBraking ? 1.35 : 1.0);
-        if (lt.color === 'red' && lt.timer <= 0.45) {
-          lt.color = 'yellow';
-        }
-        if (ahead >= 1.5 && ahead <= 12.5) {
+        if (lt.color === 'red' && lt.timer <= 0.55) lt.color = 'yellow';
+        if (ahead >= 1.0 && ahead <= 24.0) {
           yieldActive = true;
-          const cap = Math.max(0, (ahead - 3.2) * 0.85);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 16.0 * dt);
+          const distToStop = Math.max(0, ahead - 6.0);
+          const cap = Math.sqrt(2 * 10.0 * distToStop);
+          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 10.5 * dt);
         }
         if (lt.timer <= 0) {
           lt.color = 'green';
@@ -349,24 +378,46 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
             lt.rewarded = true;
             state.stars += 1;
             state.starCountCycle = (state.starCountCycle % 10) + 1;
-            p.speed = Math.max(p.speed, Math.min(cfg.maxSpeed, 7.2));
+            p.speed = Math.max(p.speed, Math.min(cfg.maxSpeed, 7.5));
             emit({ type: 'traffic_green', id: lt.id, count: state.starCountCycle });
           }
         }
       }
     }
-    for (const h of state.roadEncounters.helpers) {
+
+    // 6. Poppable Balloon Cluster (s=452m): 3.5m pop radius, +1 star each
+    for (const b of (enc.balloons || [])) {
+      if (b.popped) continue;
+      if (Math.hypot(p.x - b.x, p.z - b.z) <= 3.5) {
+        b.popped = true;
+        state.stars += 1;
+        state.starCountCycle = (state.starCountCycle % 10) + 1;
+        emit({ type: 'balloon_pop', id: b.id, count: state.starCountCycle });
+      }
+    }
+
+    // 7. Roadside Wave Duck (s=500m): 14m honk/wave radius
+    for (const h of (enc.helpers || [])) {
       if (h.waving > 0) h.waving = Math.max(0, h.waving - dt);
       if (h.celebrating > 0) h.celebrating = Math.max(0, h.celebrating - dt);
       const dist = Math.hypot(p.x - h.x, p.z - h.z);
-      if (dist < 17.0) h.waving = Math.max(h.waving, 0.85);
-      if (!h.rewarded && ((p.honking && dist < 21.0) || dist < 11.5)) {
+      if (dist < 18.0) h.waving = Math.max(h.waving, 0.85);
+      if (!h.rewarded && ((p.honking && dist < 16.0) || dist < 14.0)) {
         h.rewarded = true;
-        h.celebrating = 2.4;
+        h.celebrating = 2.5;
         state.stars += 1;
         state.starCountCycle = (state.starCountCycle % 10) + 1;
         emit({ type: 'helper_wave', id: h.id, honked: p.honking, count: state.starCountCycle });
       }
+    }
+  }
+  // Vertical jump physics (g = 18 m/s^2)
+  if ((p.jumpY || 0) > 0 || (p.jumpVy || 0) > 0) {
+    p.jumpY = (p.jumpY || 0) + (p.jumpVy || 0) * dt;
+    p.jumpVy = (p.jumpVy || 0) - 18.0 * dt;
+    if (p.jumpY <= 0) {
+      p.jumpY = 0;
+      p.jumpVy = 0;
     }
   }
   p.yielding = yieldActive;
@@ -459,6 +510,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       for (const d of state.roadEncounters.ducks) { d.phase = 'idle'; d.progress = 0; d.quackBoost = false; d.rewarded = false; }
       for (const lt of state.roadEncounters.lights) { lt.color = 'green'; lt.timer = 0; lt.armed = true; lt.rewarded = false; }
       for (const h of state.roadEncounters.helpers) { h.rewarded = false; }
+      for (const b of (state.roadEncounters.balloons || [])) { b.popped = false; }
     }
     emit({ type: 'lap_complete', laps: state.laps });
   }

@@ -136,6 +136,30 @@ registerCharacter('siren', { name: 'Siren', emoji: '🚨', slot: 'roof', build: 
 registerCharacter('crown', { name: 'Crown', emoji: '👑', slot: 'roof', build: buildCrownTopper });
 registerCharacter('none', { name: 'None', emoji: '✖️', slot: 'roof', build: () => new THREE.Group() });
 
+
+export async function loadDriverModel(id) {
+  const def = registry.get(id);
+  if (!def) return null;
+  if (def.glbUrl) {
+    try {
+      if (!glbCache.has(def.glbUrl)) {
+        const gltf = await loader.loadAsync(def.glbUrl);
+        gltf.scene.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        glbCache.set(def.glbUrl, gltf.scene);
+      }
+      return glbCache.get(def.glbUrl).clone(true);
+    } catch {
+      return def.build ? def.build() : null;
+    }
+  }
+  return def.build ? def.build() : null;
+}
+
 export async function mountCharacter(carRig, id) {
   const def = registry.get(id);
   if (!def) return null;

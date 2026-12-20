@@ -13,7 +13,7 @@ import {
   setCarDirt,
   setFirstPersonMode,
 } from './carBuilder.js';
-import { mountCharacter, updateMountedCharacter } from './characters.js';
+import { mountCharacter, updateMountedCharacter, loadDriverModel } from './characters.js';
 import { buildWorld, THEMES } from './worldBuilder.js';
 import { createAudio } from './audio.js';
 
@@ -844,10 +844,82 @@ const onboardDriverStep = document.getElementById('onboard-driver-step');
 const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
+const DRIVER_META = {
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',   img: './art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',   img: './art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer', img: './art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
+};
+let selectedHeroDriver = savedBuild.driver || 'driver_bear';
+let charSelectActive = false;
+
+// Live 3D Hero Showcase Pedestal for Character Selection
+const heroStage = new THREE.Group();
+heroStage.visible = false;
+const podiumBase = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.15, 1.32, 0.24, 32),
+  new THREE.MeshStandardMaterial({ color: 0xFFF8EA, roughness: 0.35, metalness: 0.08 })
+);
+podiumBase.position.y = 0.12;
+podiumBase.receiveShadow = true;
+const podiumRingMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, emissive: 0xFFB84D, emissiveIntensity: 0.65, roughness: 0.25 });
+const podiumRing = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.065, 12, 40), podiumRingMat);
+podiumRing.rotation.x = Math.PI / 2;
+podiumRing.position.y = 0.24;
+const heroAnchor = new THREE.Group();
+heroAnchor.position.y = 0.24;
+heroStage.add(podiumBase, podiumRing, heroAnchor);
+scene.add(heroStage);
+
+const heroAnim = { model: null, spin: 0, jump: 0, scalePop: 1 };
+const rosterSlotImg = document.getElementById('roster-slot-img');
+const heroNameEl = document.getElementById('hero-name');
+const heroTagEl = document.getElementById('hero-tag');
+const btnConfirmDriver = document.getElementById('btn-confirm-driver');
+
+async function previewHeroDriver(id, withCelebration = true) {
+  selectedHeroDriver = id;
+  const meta = DRIVER_META[id] || DRIVER_META.driver_bear;
+  document.querySelectorAll('[data-pick-driver]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.pickDriver === id);
+  });
+  if (rosterSlotImg) rosterSlotImg.src = meta.img;
+  if (heroNameEl) heroNameEl.textContent = meta.name;
+  if (heroTagEl) heroTagEl.textContent = meta.tag;
+  podiumRingMat.color.setHex(meta.ring);
+  podiumRingMat.emissive.setHex(meta.ring);
+
+  const model = await loadDriverModel(id);
+  if (!model) return;
+  while (heroAnchor.children.length) heroAnchor.remove(heroAnchor.children[0]);
+  const s = id === 'driver_bunny' ? 2.25 : 2.55;
+  model.scale.setScalar(s);
+  heroAnchor.add(model);
+  heroAnim.model = model;
+  heroAnim.spin = withCelebration ? Math.PI * 2 : 0;
+  heroAnim.jump = withCelebration ? 1.0 : 0.35;
+  heroAnim.scalePop = withCelebration ? 1.22 : 1.0;
+
+  if (withCelebration) {
+    for (let i = 0; i < 8; i++) {
+      spawnFairySparkle(new THREE.Vector3(heroStage.position.x, heroStage.position.y + 1.1, heroStage.position.z));
+    }
+  }
+}
+
 function syncStartOverlayStep() {
   const done = isOnboarded();
+  charSelectActive = !done && !autoStart && !earlyStarted && !initGarage;
   if (onboardDriverStep) onboardDriverStep.classList.toggle('active', !done);
   if (returnStartStep) returnStartStep.classList.toggle('active', done);
+  startOverlay.classList.toggle('char-select-mode', charSelectActive);
+  document.body.classList.toggle('char-select-active', charSelectActive);
+  heroStage.visible = charSelectActive;
+  if (charSelectActive) {
+    const fx0 = -Math.sin(sim.player.heading);
+    const fz0 = -Math.cos(sim.player.heading);
+    heroStage.position.set(sim.player.x + fx0 * 4.5, 0, sim.player.z + fz0 * 4.5);
+    previewHeroDriver(selectedHeroDriver, false);
+  }
 }
 syncStartOverlayStep();
 
@@ -879,26 +951,40 @@ if (btnStartGarage) {
   });
 }
 
-// First-time Step 1 -> Step 2: Pick driver -> open Garage ("Build your car!") -> Drive
+// First-time Step 1: tap side roster to preview animated 3D driver live on podium
 document.querySelectorAll('[data-pick-driver]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
+  btn.addEventListener('click', () => {
     const id = btn.dataset.pickDriver;
+    audio.unlock();
+    audio.playStarChime(id === 'driver_bear' ? 2 : id === 'driver_bunny' ? 4 : 6);
+    previewHeroDriver(id, true);
+  });
+});
+
+// Confirm chosen driver -> hop into car -> open Garage ("Build your car!")
+if (btnConfirmDriver) {
+  btnConfirmDriver.addEventListener('click', async () => {
+    const id = selectedHeroDriver;
     requestTiltFromGesture();
     audio.unlock();
+    charSelectActive = false;
+    heroStage.visible = false;
+    startOverlay.classList.remove('char-select-mode');
+    document.body.classList.remove('char-select-active');
     mountedDriver = await mountCharacter(playerRig, id);
     if (mountedDriver) mountedDriver.cheerTimer = 1.6;
     document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.driver === id);
     });
     saveCarBuild({ driver: id });
-    carBounceVel = 2.6;
-    audio.playStarChime(3);
+    carBounceVel = 2.8;
+    audio.playStarChime(5);
     startOverlay.classList.add('hidden');
     document.body.classList.add('onboarding-build');
     setGarageOpen(true);
     setGarageTab('paint');
   });
-});
+}
 
 // Mark onboarded as soon as player leaves Garage to drive
 const btnNewCar = document.getElementById('btn-new-car');
@@ -1144,7 +1230,7 @@ function updateInput() {
   let kThrottle = (keys.has('ArrowUp') || keys.has('KeyW')) ? 1 : 0;
   let kBrake = (keys.has('ArrowDown') || keys.has('KeyS')) ? 1 : 0;
 
-  if (garageOpen) {
+  if (garageOpen || charSelectActive) {
     input.steer = 0;
     input.throttle = 0;
     input.brake = 1;
@@ -1384,7 +1470,48 @@ function animate(now) {
   const fx = -Math.sin(sim.player.heading);
   const fz = -Math.cos(sim.player.heading);
 
-  if (garageOpen) {
+  if (charSelectActive) {
+    // Animate live 3D hero on turntable podium (idle breathing, sway, spin-in, joyful jump!)
+    const t = sim.time;
+    const fx0 = -Math.sin(sim.player.heading);
+    const fz0 = -Math.cos(sim.player.heading);
+    heroStage.position.set(sim.player.x + fx0 * 4.8, 0, sim.player.z + fz0 * 4.8);
+    podiumRing.rotation.z = t * 0.9;
+    if (heroAnim.spin > 0.01) heroAnim.spin *= Math.exp(-7.5 * dt); else heroAnim.spin = 0;
+    if (heroAnim.jump > 0.01) heroAnim.jump = Math.max(0, heroAnim.jump - dt * 1.9);
+    heroAnim.scalePop += (1 - heroAnim.scalePop) * Math.min(1, dt * 10);
+
+    const jumpArc = Math.sin(heroAnim.jump * Math.PI) * 0.65;
+    const idleBob = Math.abs(Math.sin(t * 3.4)) * 0.07;
+    heroAnchor.position.y = 0.24 + idleBob + jumpArc;
+    heroAnchor.rotation.y = sim.player.heading + Math.PI + Math.sin(t * 1.15) * 0.34 + heroAnim.spin;
+    const breath = 1 + Math.sin(t * 3.4) * 0.03;
+    heroAnchor.scale.set(heroAnim.scalePop / breath, heroAnim.scalePop * breath, heroAnim.scalePop / breath);
+
+    // Frame hero prominently on the right side clear of the left roster panel!
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const leftShift = w <= 680 ? -w * 0.14 : -w * 0.16;
+    const topShift = w <= 680 ? h * 0.03 : 0;
+    camera.setViewOffset(w, h, leftShift, topShift, w, h);
+
+    const dist = w <= 680 ? 5.2 : 4.4;
+    desiredCam.set(
+      heroStage.position.x + fx0 * dist,
+      1.75,
+      heroStage.position.z + fz0 * dist
+    );
+    desiredLook.set(heroStage.position.x, 1.25, heroStage.position.z);
+    if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
+      camPos.copy(desiredCam);
+      camLook.copy(desiredLook);
+    } else {
+      camPos.lerp(desiredCam, Math.min(1, dt * 7));
+      camLook.lerp(desiredLook, Math.min(1, dt * 9));
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+  } else if (garageOpen) {
     // Frame the ENTIRE car dead-center in the visible area clear of the Garage drawer
     const w = window.innerWidth;
     const h = window.innerHeight;

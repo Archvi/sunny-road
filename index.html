@@ -271,7 +271,153 @@
       background: rgba(24, 58, 92, 0.25); backdrop-filter: blur(4px);
       z-index: 30;
     }
+    #start-overlay.char-select-mode {
+      background: linear-gradient(90deg, rgba(16, 36, 62, 0.42) 0%, rgba(16, 36, 62, 0.08) 46%, rgba(16, 36, 62, 0.0) 100%);
+      backdrop-filter: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    }
+    #start-overlay.char-select-mode .start-title { display: none; }
     #start-overlay.hidden { display: none; }
+    body.char-select-active #hud { display: none; }
+
+    /* Fancy Side Roster + Live 3D Hero Stage */
+    #onboard-driver-step {
+      width: 100%; height: 100%;
+      flex-direction: row; align-items: stretch; justify-content: space-between;
+      max-width: none; gap: 16px;
+    }
+    .roster-sidebar {
+      width: min(290px, 42vw);
+      display: flex; flex-direction: column; justify-content: center; gap: 12px;
+      pointer-events: auto;
+    }
+    .roster-header {
+      background: rgba(18, 32, 52, 0.72);
+      backdrop-filter: blur(12px);
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 20px;
+      padding: 10px 14px;
+      display: flex; align-items: center; gap: 10px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.28);
+    }
+    .roster-selected-slot {
+      width: 50px; height: 50px; border-radius: 14px;
+      border: 3px solid #FFD93D; background: linear-gradient(180deg, #FFF7D6, #FFE394);
+      display: grid; place-items: center; flex-shrink: 0; overflow: hidden;
+      box-shadow: 0 0 14px rgba(255, 217, 61, 0.55);
+    }
+    .roster-selected-slot img { width: 44px; height: 44px; object-fit: contain; }
+    .roster-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .roster-kicker {
+      font-size: 11px; font-weight: 900; letter-spacing: 0.9px; text-transform: uppercase;
+      color: #FFD93D;
+    }
+    .roster-heading {
+      font-size: 18px; font-weight: 900; color: #fff; line-height: 1.1;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+
+    .roster-grid-panel {
+      background: rgba(18, 42, 72, 0.62);
+      backdrop-filter: blur(14px);
+      border: 2.5px solid rgba(130, 210, 255, 0.45);
+      border-radius: 22px;
+      padding: 12px;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .driver-pick-card {
+      width: 100%; height: auto; aspect-ratio: 1 / 1.05;
+      border-radius: 18px;
+      border: 3px solid rgba(255,255,255,0.55);
+      background: linear-gradient(180deg, rgba(255,253,245,0.92), rgba(235,244,255,0.88));
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; padding: 6px;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.22);
+      font-size: 14px; font-weight: 900; color: #2B3A42;
+      transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s, background 0.14s;
+    }
+    .driver-pick-card img { width: 62%; height: 62%; object-fit: contain; pointer-events: none; transition: transform 0.16s; }
+    .driver-pick-card:hover { transform: translateY(-2px) scale(1.03); border-color: #FFD93D; }
+    .driver-pick-card.active {
+      border-color: #FFD93D;
+      background: linear-gradient(180deg, #FFFDF0, #FFE89E);
+      transform: scale(1.05);
+      box-shadow: 0 0 0 3px rgba(255, 166, 0, 0.7), 0 10px 22px rgba(255, 180, 0, 0.4);
+    }
+    .driver-pick-card.active img { transform: scale(1.12); }
+
+    .roster-cta {
+      border: 4px solid #fff; border-radius: 999px;
+      background: linear-gradient(180deg, #52DF71, #27AE56);
+      color: #fff; font-size: 19px; font-weight: 900; letter-spacing: 0.3px;
+      padding: 14px 20px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 10px 26px rgba(39, 174, 86, 0.48);
+      transition: transform 0.12s;
+    }
+    .roster-cta:hover { transform: scale(1.04); }
+    .roster-cta:active { transform: scale(0.94); }
+
+    .hero-nameplate {
+      position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom));
+      background: rgba(18, 32, 52, 0.72);
+      backdrop-filter: blur(12px);
+      border: 2.5px solid rgba(255, 217, 61, 0.75);
+      border-radius: 20px;
+      padding: 10px 18px;
+      text-align: right; pointer-events: none;
+      box-shadow: 0 12px 26px rgba(0,0,0,0.3);
+      transition: transform 0.18s;
+    }
+    .hero-nameplate .hero-name {
+      font-size: clamp(22px, 4vw, 30px); font-weight: 900; color: #fff; line-height: 1.05;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+    .hero-nameplate .hero-tag {
+      font-size: 13px; font-weight: 800; color: #FFD93D; margin-top: 2px;
+    }
+
+    @media (max-width: 680px) {
+      #start-overlay.char-select-mode {
+        padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)) 12px;
+      }
+      #onboard-driver-step {
+        flex-direction: column; justify-content: space-between;
+      }
+      .roster-sidebar {
+        width: 144px; justify-content: flex-start; gap: 8px;
+      }
+      .roster-header { padding: 7px 10px; gap: 7px; border-radius: 16px; }
+      .roster-selected-slot { width: 36px; height: 36px; border-radius: 10px; }
+      .roster-selected-slot img { width: 32px; height: 32px; }
+      .roster-kicker { font-size: 9px; }
+      .roster-heading { font-size: 13px; }
+      .roster-grid-panel {
+        grid-template-columns: 1fr; padding: 8px; gap: 7px; border-radius: 18px;
+      }
+      .driver-pick-card {
+        aspect-ratio: auto; flex-direction: row; justify-content: flex-start;
+        padding: 6px 8px; gap: 8px; font-size: 13px; border-radius: 14px;
+      }
+      .driver-pick-card img { width: 38px; height: 38px; }
+      .roster-cta {
+        position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        width: min(300px, calc(100vw - 32px));
+        font-size: 18px; padding: 13px 20px;
+      }
+      .roster-cta:hover { transform: translateX(-50%) scale(1.03); }
+      .roster-cta:active { transform: translateX(-50%) scale(0.95); }
+      .hero-nameplate {
+        right: 12px; bottom: max(82px, calc(74px + env(safe-area-inset-bottom)));
+        padding: 7px 13px; border-radius: 15px;
+      }
+      .hero-nameplate .hero-name { font-size: 20px; }
+      .hero-nameplate .hero-tag { font-size: 11px; }
+    }
     #btn-play {
       border: none; background: transparent; cursor: pointer;
       filter: drop-shadow(0 12px 24px rgba(0,0,0,0.32));
@@ -666,22 +812,40 @@
   <div id="start-overlay">
     <div class="start-title">🚗 Sunny Road</div>
 
-    <!-- First-Time Step 1: Pick Your Driver -->
+    <!-- First-Time Step 1: Fancy Side Roster + Live Animated 3D Hero Stage -->
     <div id="onboard-driver-step" class="start-step active">
-      <div class="onboard-badge">👋 Pick Your Driver!</div>
-      <div class="driver-pick-row">
-        <button class="driver-pick-card" data-pick-driver="driver_bear" aria-label="Bear Driver">
-          <img src="./art/textures/ui_driver_bear.png" alt="Bear" />
-          <span>Bear</span>
-        </button>
-        <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
-          <img src="./art/textures/ui_driver_bunny.png" alt="Bunny" />
-          <span>Bunny</span>
-        </button>
-        <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
-          <img src="./art/textures/ui_driver_dino.png" alt="Dino" />
-          <span>Dino</span>
-        </button>
+      <div class="roster-sidebar">
+        <div class="roster-header">
+          <div class="roster-selected-slot">
+            <img id="roster-slot-img" src="./art/textures/ui_driver_bear.png" alt="Selected Driver" />
+          </div>
+          <div class="roster-title-col">
+            <span class="roster-kicker">Sunny Road</span>
+            <span class="roster-heading">Pick Driver</span>
+          </div>
+        </div>
+
+        <div class="roster-grid-panel" role="listbox" aria-label="Choose Your Driver">
+          <button class="driver-pick-card active" data-pick-driver="driver_bear" aria-label="Bear Driver">
+            <img src="./art/textures/ui_driver_bear.png" alt="Bear" />
+            <span>Bear</span>
+          </button>
+          <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
+            <img src="./art/textures/ui_driver_bunny.png" alt="Bunny" />
+            <span>Bunny</span>
+          </button>
+          <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
+            <img src="./art/textures/ui_driver_dino.png" alt="Dino" />
+            <span>Dino</span>
+          </button>
+        </div>
+
+        <button id="btn-confirm-driver" class="roster-cta">🎨 Build My Car →</button>
+      </div>
+
+      <div class="hero-nameplate" id="hero-nameplate">
+        <div class="hero-name" id="hero-name">🐻 Bear</div>
+        <div class="hero-tag" id="hero-tag">Cozy Cruiser</div>
       </div>
     </div>
 
@@ -700,6 +864,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=23"></script>
+  <script type="module" src="./src/game.js?v=24"></script>
 </body>
 </html>

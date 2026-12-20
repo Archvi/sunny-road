@@ -572,16 +572,26 @@ function animate(now) {
   const fz = -Math.cos(sim.player.heading);
 
   if (garageOpen) {
-    // Close-up 3/4 hero showcase shifted left of the Garage drawer
-    const orbit = sim.player.heading - 0.62 + Math.sin(sim.time * 0.35) * 0.12;
-    const rx = Math.cos(sim.player.heading);
-    const rz = -Math.sin(sim.player.heading);
+    // Frame the ENTIRE car dead-center in the visible area clear of the Garage drawer
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const rect = garageDrawer.getBoundingClientRect();
+    const isPortraitSheet = w <= 680;
+    if (isPortraitSheet) {
+      const coveredH = Math.max(0, h - rect.top);
+      camera.setViewOffset(w, h, 0, coveredH * 0.5, w, h);
+    } else {
+      const coveredW = Math.max(0, w - rect.left);
+      camera.setViewOffset(w, h, coveredW * 0.5, 0, w, h);
+    }
+    const orbit = sim.player.heading - 0.72 + Math.sin(sim.time * 0.35) * 0.14;
+    const camDist = isPortraitSheet ? 8.2 : 7.4;
     desiredCam.set(
-      sim.player.x - Math.sin(orbit) * 5.6 + rx * 1.6,
-      2.25,
-      sim.player.z - Math.cos(orbit) * 5.6 + rz * 1.6
+      sim.player.x - Math.sin(orbit) * camDist,
+      2.55,
+      sim.player.z - Math.cos(orbit) * camDist
     );
-    desiredLook.set(sim.player.x + rx * 1.9, 0.85, sim.player.z + rz * 1.9);
+    desiredLook.set(sim.player.x, 0.85, sim.player.z);
     if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
       camPos.copy(desiredCam);
       camLook.copy(desiredLook);
@@ -592,6 +602,7 @@ function animate(now) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
   } else if (cameraMode === 'first') {
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
     playerRig.root.updateMatrixWorld(true);
     if (playerRig.cockpitCamAnchor) {
       playerRig.cockpitCamAnchor.getWorldPosition(worldCockpitPos);
@@ -610,6 +621,7 @@ function animate(now) {
       worldCockpitPos.z + worldForward.z * 18
     );
   } else {
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
     desiredCam.set(sim.player.x - fx * 9.2, 4.4, sim.player.z - fz * 9.2);
     desiredLook.set(sim.player.x + fx * 6.5, 1.1, sim.player.z + fz * 6.5);
     if (sim.time < 0.05) {

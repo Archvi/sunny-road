@@ -614,18 +614,46 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-// Optional local mobile tilt steering when playing directly on iPhone (AirPlay Mirroring)
-async function enableLocalTilt() {
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-    try {
-      const res = await DeviceOrientationEvent.requestPermission();
-      if (res !== 'granted') return;
-    } catch { return; }
+// Gimbal-lock-free mobile steering-wheel tilt (works held flat OR upright at 90° on iPhone & Android!)
+let tiltListening = false;
+function enableLocalTilt() {
+  if (tiltListening) return;
+  // Request iOS 13+ permissions synchronously inside user-gesture tap
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().catch(() => {});
   }
-  let tiltBaseline = null;
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
+  tiltListening = true;
+  let gotMotion = false;
   let smoothedTilt = 0;
-  window.addEventListener('orientationchange', () => { tiltBaseline = null; smoothedTilt = 0; });
+
+  // Primary: devicemotion accelerationIncludingGravity (zero gimbal lock at any hold angle!)
+  window.addEventListener('devicemotion', (e) => {
+    const ag = e.accelerationIncludingGravity;
+    if (!ag || (ag.x == null && ag.y == null)) return;
+    const ax = ag.x || 0, ay = ag.y || 0, az = ag.z || 0;
+    const mag = Math.hypot(ax, ay, az);
+    if (mag < 2.0) return;
+    gotMotion = true;
+    const isLandscape = window.innerWidth > window.innerHeight;
+    let rawDeg = 0;
+    if (isLandscape) {
+      // Auto-cancels iOS vs Android gravity sign AND ±90° landscape flip!
+      const sideSign = ax >= 0 ? 1 : -1;
+      rawDeg = -Math.asin(Math.max(-1, Math.min(1, ay / mag))) * (180 / Math.PI) * sideSign;
+    } else {
+      const upSign = ay <= 0 ? 1 : -1;
+      rawDeg = Math.asin(Math.max(-1, Math.min(1, ax / mag))) * (180 / Math.PI) * upSign;
+    }
+    smoothedTilt += (rawDeg - smoothedTilt) * 0.45;
+    localTiltSteer = mapTiltToSteer(smoothedTilt);
+  });
+
+  // Fallback: deviceorientation (if devicemotion isn't provided)
   window.addEventListener('deviceorientation', (e) => {
+    if (gotMotion) return;
     if (e.beta == null && e.gamma == null) return;
     const isLandscape = window.innerWidth > window.innerHeight;
     const orient = (screen.orientation && typeof screen.orientation.angle === 'number')
@@ -638,9 +666,7 @@ async function enableLocalTilt() {
     } else {
       rawAngle = (e.gamma ?? 0);
     }
-    if (tiltBaseline === null) tiltBaseline = rawAngle;
-    const relAngle = rawAngle - tiltBaseline;
-    smoothedTilt += (relAngle - smoothedTilt) * 0.25;
+    smoothedTilt += (rawAngle - smoothedTilt) * 0.45;
     localTiltSteer = mapTiltToSteer(smoothedTilt);
   });
 }

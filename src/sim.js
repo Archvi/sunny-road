@@ -20,16 +20,16 @@ export const DEFAULT_CONFIG = {
   brakeDecel: 14.0,
   coastDecel: 3.2,
   offroadMaxSpeed: 6.5,
-  maxSteerRate: 1.35,
-  steerSmooth: 7.0,
+  maxSteerRate: 1.85,
+  steerSmooth: 10.5,
   roadGuardHalfWidth: 8.2,
   guideLeadTarget: 13.5,
   guideMinLead: 7.5,
   guideMaxLead: 24.0,
   guideTurnThreshold: 0.28,
   guideAssistStrength: 0.95,
-  tiltDeadzoneDeg: 9.0,
-  tiltMaxDeg: 55.0,
+  tiltDeadzoneDeg: 4.0,
+  tiltMaxDeg: 32.0,
   starCount: 10,
   starCollectRadius: 4.8,
 };
@@ -51,7 +51,7 @@ export function mapTiltToSteer(tiltDeg, opts = {}) {
   const abs = Math.abs(tiltDeg);
   if (abs <= dead) return 0;
   const norm = clamp((abs - dead) / Math.max(1, maxDeg - dead), 0, 1);
-  const curved = norm * (0.35 + 0.65 * norm);
+  const curved = norm * (0.65 + 0.35 * norm);
   return Math.sign(tiltDeg) * curved;
 }
 

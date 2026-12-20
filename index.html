@@ -223,6 +223,40 @@
       .hud-bottom .icon-btn img, .hud-bottom .icon-btn.big img { width: 64px; height: 64px; }
       #garage-drawer { top: 8px; bottom: 8px; width: min(320px, 52vw); }
     }
+
+    .pedal-btn {
+      pointer-events: auto; border: none; background: transparent; padding: 0;
+      cursor: pointer; transition: transform 0.08s ease;
+      filter: drop-shadow(0 8px 14px rgba(0,0,0,0.28));
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .pedal-btn:active, .pedal-btn.pressed { transform: scale(0.93) translateY(4px); }
+    .pedal-btn.brake img { display: block; width: 96px; height: auto; object-fit: contain; }
+    .pedal-btn.gas img { display: block; width: 88px; height: auto; object-fit: contain; }
+    .left-drive-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+    .horn-mini img { display: block; width: 54px; height: 54px; object-fit: contain; }
+    .mode-pill {
+      pointer-events: auto; border: 3px solid #fff; border-radius: 999px;
+      padding: 8px 16px; font-weight: 900; font-size: 14px; letter-spacing: 0.4px;
+      background: #3CC863; color: #fff; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+      transition: transform 0.1s, background 0.15s;
+      align-self: flex-end; margin-bottom: 6px;
+    }
+    .mode-pill:active { transform: scale(0.94); }
+    .mode-pill.manual { background: #FF8C42; }
+    @media (max-width: 680px) {
+      .pedal-btn.brake img { width: 86px; }
+      .pedal-btn.gas img { width: 78px; }
+      .horn-mini img { width: 48px; height: 48px; }
+      .mode-pill { font-size: 13px; padding: 7px 13px; }
+    }
+    @media (max-height: 460px) {
+      .pedal-btn.brake img { width: 76px; }
+      .pedal-btn.gas img { width: 70px; }
+      .horn-mini img { width: 44px; height: 44px; }
+      .mode-pill { font-size: 12px; padding: 6px 12px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -247,6 +281,7 @@
           <img src="./art/textures/fx_star.png" alt="Stars" />
           <span id="star-count">0 / 10</span>
         </div>
+        <button id="btn-mute" class="mini-round-btn" title="Sound On / Mute" aria-label="Toggle Sound">🔇</button>
       </div>
 
       <div class="hud-right">
@@ -260,11 +295,19 @@
     </div>
 
     <div class="hud-bottom">
-      <button id="btn-go" class="icon-btn big" title="Go / Pause">
-        <img id="btn-go-img" src="./art/textures/ui_btn_stop.png" alt="Go / Pause" />
-      </button>
-      <button id="btn-horn" class="icon-btn big" title="Horn">
-        <img src="./art/textures/ui_btn_horn.png" alt="Horn" />
+      <div class="left-drive-col">
+        <button id="btn-horn" class="icon-btn horn-mini" title="Horn">
+          <img src="./art/textures/ui_btn_horn.png" alt="Horn" />
+        </button>
+        <button id="btn-brake" class="pedal-btn brake" title="Brake">
+          <img src="./art/textures/ui_pedal_brake.png" alt="Brake Pedal" />
+        </button>
+      </div>
+
+      <button id="btn-drive-mode" class="mode-pill" title="Switch Auto / Manual Driving">AUTO</button>
+
+      <button id="btn-gas" class="pedal-btn gas" title="Gas">
+        <img src="./art/textures/ui_pedal_gas.png" alt="Gas Pedal" />
       </button>
     </div>
   </div>

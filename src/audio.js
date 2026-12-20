@@ -5,7 +5,7 @@ const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
 
 export function createAudio() {
   let ctx = null;
-  let muted = false;
+  let muted = true;
   let voiceEnabled = true;
 
   function unlock() {
@@ -106,7 +106,8 @@ export function createAudio() {
     playBlinkerTick,
     playStarChime,
     playLapChime,
-    setMuted(v) { muted = Boolean(v); },
+    setMuted(v) { muted = Boolean(v); if (muted && typeof window !== 'undefined' && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch {} } },
+    isMuted() { return muted; },
     setVoiceEnabled(v) { voiceEnabled = Boolean(v); },
   };
 }

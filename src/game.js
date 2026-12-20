@@ -73,15 +73,38 @@ let lastTurnSpokenAt = -10;
 // Input state (merged from keyboard, touch buttons, mobile tilt, and WS iPhone controller)
 const input = { steer: 0, throttle: 0, brake: 0, horn: false };
 const keys = new Set();
-let autoDrive = false;
+let driveMode = 'auto'; // 'auto' (default) | 'manual'
+let gameStarted = false;
+let touchGas = 0;
 let touchBrake = 0;
-const btnGo = document.getElementById('btn-go');
-const btnGoImg = document.getElementById('btn-go-img');
+const btnDriveMode = document.getElementById('btn-drive-mode');
+const btnMute = document.getElementById('btn-mute');
+function syncDriveMode() {
+  sim.autoCruise = gameStarted && driveMode === 'auto';
+  if (btnDriveMode) {
+    btnDriveMode.textContent = driveMode === 'auto' ? 'AUTO' : 'MANUAL';
+    btnDriveMode.classList.toggle('manual', driveMode === 'manual');
+  }
+}
 function setAutoDrive(on) {
-  autoDrive = !!on;
-  sim.autoCruise = autoDrive;
-  if (btnGo) btnGo.classList.toggle('active', autoDrive);
-  if (btnGoImg) btnGoImg.src = autoDrive ? './art/textures/ui_btn_stop.png' : './art/textures/ui_btn_go.png';
+  gameStarted = Boolean(on);
+  syncDriveMode();
+}
+if (btnDriveMode) {
+  btnDriveMode.addEventListener('click', (e) => {
+    e.preventDefault();
+    driveMode = driveMode === 'auto' ? 'manual' : 'auto';
+    syncDriveMode();
+  });
+}
+if (btnMute) {
+  btnMute.addEventListener('click', (e) => {
+    e.preventDefault();
+    const nextMuted = !audio.isMuted();
+    audio.setMuted(nextMuted);
+    if (!nextMuted) audio.unlock();
+    btnMute.textContent = nextMuted ? '🔇' : '🔊';
+  });
 }
 let remoteInput = { connected: false, steer: 0, throttle: 0, brake: 0 };
 let localTiltSteer = null;
@@ -293,13 +316,17 @@ function bindHold(id, onDown, onUp) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('pointerleave', up);
 }
-btnGo.addEventListener('click', (e) => {
-  e.preventDefault();
-  audio.unlock();
-  touchBrake = 0;
-  setAutoDrive(!autoDrive);
-});
-if (document.getElementById('btn-stop')) bindHold('btn-stop', () => { setAutoDrive(false); touchBrake = 1; }, () => { touchBrake = 0; });
+function bindPedal(id, onDown, onUp) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!audio.isMuted()) audio.unlock(); el.classList.add('pressed'); onDown(); });
+  const up = () => { el.classList.remove('pressed'); onUp(); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+}
+bindPedal('btn-gas', () => { touchGas = 1; }, () => { touchGas = 0; });
+bindPedal('btn-brake', () => { touchBrake = 1; }, () => { touchBrake = 0; });
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
@@ -467,7 +494,7 @@ function updateInput() {
     input.brake = remoteInput.brake;
   } else {
     input.steer = kSteer !== 0 ? kSteer : (localTiltSteer ?? 0);
-    input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, demoMode ? 1 : 0);
+    input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, touchGas, demoMode ? 1 : 0);
     input.brake = Math.max(kBrake, touchBrake);
   }
 }

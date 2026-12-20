@@ -418,7 +418,7 @@ export function buildWorld(scene, track, simState) {
     const makeProp = builders[themeId] || buildCountrysideProp;
     let idx = 0;
     // Countryside uses Rig's GLB toy trees (instanced) once the pack is loaded
-    const skipScatter = themeId === 'countryside' && cs.ready;
+    const skipScatter = (themeId === 'countryside' && cs.ready) || (themeId === 'beach' && bc.ready);
     for (let s = 14; !skipScatter && s < track.totalLength - 10; s += 16) {
       const sample = track.sampleAtDistance(s);
       for (const side of [-1, 1]) {
@@ -470,7 +470,7 @@ export function buildWorld(scene, track, simState) {
     ground.material.map = tx.ground;
     ground.material.needsUpdate = true;
     populateProps(t.id);
-    applyCountrysideVisibility();
+    applyThemeVisibility();
   }
 
   // Phase 2 Road Play 3D Encounters: Waddling Ducklings, Friendly Traffic Lights, Waving Roadside Helpers
@@ -1083,11 +1083,13 @@ export function buildWorld(scene, track, simState) {
       cs.ready = true;
       cs.counts = { fences: fences.length, flowers: flowers.length, bushes: bushes.length, trees: trees.length, hay: hay.length };
       populateProps(activeThemeId);
-      applyCountrysideVisibility();
+      applyThemeVisibility();
     })
     .catch((e) => console.warn('countryside pack failed to load', e));
 
-  function applyCountrysideVisibility() {
+  function applyThemeVisibility() {
+    applyBeachVisibility();
+
     const on = activeThemeId === 'countryside';
     cs.group.visible = on && cs.ready;
     farHills.visible = on;
@@ -1119,7 +1121,265 @@ export function buildWorld(scene, track, simState) {
     }
   }
 
+
+  // ===== Beach upgrade (Rig's approved 11-prop pack): instanced palms/umbrellas/surfboards/rope posts/hibiscus/sailboats, curbs, ocean, island hills, sun =====
+  const bc = { ready: false, group: new THREE.Group(), boats: [] };
+  bc.group.name = 'beach_pack';
+  scene.add(bc.group);
+
+  // Sandy-cream rounded curbs along both road edges
+  for (const side of [-1, 1]) {
+    const c = buildCurb(side);
+    c.material.color.setHex(0xF2DFC0);
+    c.material.roughness = 0.75;
+    bc.group.add(c);
+  }
+
+  // Ocean on the left of the road: wet sand band, shallow turquoise, deep ocean, foam lines (wavy shoreline from the mockup)
+  const SHORE = -(HALF + 17);
+  const shoreLat = (s) => SHORE - 1.6 * Math.sin(s * 0.045) - 0.7 * Math.sin(s * 0.11 + 1.0);
+  function oceanStrip(latA, latB, y, mat) {
+    const pos = [], idx = [];
+    const steps = Math.ceil(L);
+    for (let i = 0; i <= steps; i++) {
+      const s = (i / steps) * L;
+      const a = atLat(s, latA(s)), b = atLat(s, latB(s));
+      pos.push(a.x, y, a.z, b.x, y, b.z);
+      if (i < steps) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    bc.group.add(m);
+  }
+  const DS = THREE.DoubleSide;
+  oceanStrip((s) => shoreLat(s) + 3.2, (s) => shoreLat(s) + 0.2, 0.006, new THREE.MeshStandardMaterial({ color: 0xE2C48E, roughness: 0.55, side: DS }));
+  oceanStrip((s) => shoreLat(s) + 0.9, (s) => shoreLat(s) - 9, 0.02, new THREE.MeshStandardMaterial({ color: 0x5FE0DA, roughness: 0.25, metalness: 0.05, side: DS }));
+  oceanStrip((s) => shoreLat(s) - 8.5, (s) => shoreLat(s) - 520, 0.015, new THREE.MeshStandardMaterial({ color: 0x22B8D6, roughness: 0.22, metalness: 0.08, side: DS }));
+  function foamLine(latFn, radius, mat) {
+    const pts = [];
+    for (let s = 0; s < L; s += 0.8) { const q = atLat(s, latFn(s)); pts.push(new THREE.Vector3(q.x, 0.05, q.z)); }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), pts.length * 2, radius, 6), mat);
+    m.scale.y = 0.32;
+    bc.group.add(m);
+  }
+  foamLine((s) => shoreLat(s) + 0.55, 0.22, new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.6 }));
+  foamLine((s) => shoreLat(s) - 2.4 + 0.5 * Math.sin(s * 0.3), 0.12, new THREE.MeshStandardMaterial({ color: 0xE8FFFC, roughness: 0.6, transparent: true, opacity: 0.8 }));
+
+  // Pastel tropical island hills on the horizon
+  const islandHills = new THREE.Group();
+  const islColors = [0x9FE3C9, 0xBFEBCF, 0xF7D9B0, 0xA7E0D8];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.2;
+    const r = 26 + (i % 3) * 10;
+    const maxHorizR = r * 1.7;
+    let dist = 300 + (i % 2) * 25;
+    let hx = 48 + Math.cos(a) * dist, hz = 10 + Math.sin(a) * dist;
+    while (Math.hypot(hx - track.closestPoint(hx, hz).x, hz - track.closestPoint(hx, hz).z) < maxHorizR + 36) {
+      dist += 16;
+      hx = 48 + Math.cos(a) * dist;
+      hz = 10 + Math.sin(a) * dist;
+    }
+    const h = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: islColors[i % islColors.length], roughness: 0.95 }));
+    h.scale.set(1.7, 0.42 + (i % 3) * 0.1, 1.2);
+    h.position.set(hx, -2, hz);
+    islandHills.add(h);
+  }
+  scene.add(islandHills);
+
+  // Warm golden-hour sun disc (follows the camera like the Countryside sun)
+  const beachSun = new THREE.Group();
+  beachSun.add(new THREE.Mesh(new THREE.SphereGeometry(15, 24, 18), new THREE.MeshBasicMaterial({ color: 0xFFD45A, fog: false })));
+  const beachGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false }));
+  beachGlow.scale.setScalar(95);
+  beachSun.add(beachGlow);
+  scene.add(beachSun);
+
+  function beachInstanced(parts, list, dynamic = false) {
+    const meshes = [];
+    if (!list.length) return meshes;
+    for (const part of parts) {
+      const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+      list.forEach((t, i) => {
+        _q.setFromAxisAngle(_up, t.ry || 0);
+        _m.compose(_p.set(t.x, t.y || 0, t.z), _q, _s.setScalar(t.sc || 1));
+        im.setMatrixAt(i, _m);
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      if (dynamic) im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      bc.group.add(im);
+      meshes.push(im);
+    }
+    return meshes;
+  }
+  function beachClone(root, t) {
+    const c = root.clone(true);
+    c.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry = dequantizeGeometry(o.geometry);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+    c.position.set(t.x, t.y || 0, t.z);
+    c.rotation.y = t.ry || 0;
+    c.scale.setScalar(t.sc || 1);
+    bc.group.add(c);
+    return c;
+  }
+
+  const BEACH_FILES = ['palm', 'umbrella', 'surfboard', 'rope_post', 'hibiscus', 'sandcastle', 'sailboat', 'arch', 'crab', 'turtle', 'seagull'];
+  const LIGHTHOUSES = [
+    { s: 24, side: 1, off: 10.5 },
+    { s: L * 0.28, side: -1, off: 11.5 },
+    { s: L * 0.56, side: 1, off: 11.5 },
+    { s: L * 0.82, side: -1, off: 11.0 },
+  ];
+  Promise.all(BEACH_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_beach_' + n + '.glb'))))
+    .then((gltfs) => {
+      const G = Object.fromEntries(BEACH_FILES.map((n, i) => [n, gltfs[i].scene]));
+    
+      // Beach arches centered on the road, away from the start arch, traffic light (180) and duck crossing (390)
+      const archS = [27, 300];
+      const arches = archS.map((s) => ({ s, ...atLat(s, 0) }));
+      for (const a of arches) beachClone(G.arch, { x: a.x, z: a.z, ry: a.p.heading });
+
+      // Rope-post fence tiled every 2.6 m (tile spans x -1.3..+1.3) along both shoulders
+      const ropeLat = HALF + 2.0;
+      const step = L / Math.round(L / 2.6);
+      const gullSpots = [{ s: 11.0, side: 1 }];
+      const posts = [];
+      const postTop = 1.47; // rope_post.glb top of the post ball
+      let gullPost = null;
+      for (let s = 0; s < L; s += step) {
+        if (nearEncounter(s, 4.5) && (s < 4.5 || s > L - 4.5)) continue; // start arch
+        if (archS.some((a) => Math.abs(s - a) < 2.4)) continue; // arch posts sit on the rope line
+        for (const side of [-1, 1]) {
+          const q = atLat(s, side * ropeLat);
+          if (!clearOfRoad(q.x, q.z, 1.4)) continue;
+          const t = { s, side, x: q.x, z: q.z, ry: alongRoad(q.p) };
+          posts.push(t);
+          const g = gullSpots[0];
+          if (side === g.side && (!gullPost || Math.abs(s - g.s) < Math.abs(gullPost.s - g.s))) gullPost = t;
+        }
+      }
+      beachInstanced(bakeParts(G.rope_post), posts);
+      if (gullPost) {
+        const q = atLat(gullPost.s, gullPost.side * ropeLat);
+        beachClone(G.seagull, { x: q.x, y: postTop, z: q.z, ry: faceRoad(q.x, q.z, q.p) + 1.15, sc: 1.2 });
+      }
+
+      // Hibiscus + sea-grass tufts between rope posts and palms
+      const hib = [];
+      let k = 0;
+      for (let s = 0; s < L; s += 7.0) {
+        for (const side of [-1, 1]) {
+          k++;
+          if (nearEncounter(s, 6)) continue;
+          if (side === 1 && s < 27) continue; // keep the lighthouse animal beach clear
+          if (LIGHTHOUSES.some((b) => b.side === side && Math.abs(s - b.s) < 12)) continue;
+          const lat = side * (HALF + 3.6 + ((k * 5) % 3) * 0.5 + (k % 3 === 0 ? 0.8 : 0));
+          const q = atLat(k % 3 === 0 ? s + 1.5 : s, lat);
+          if (!clearOfRoad(q.x, q.z, 2.8)) continue;
+          hib.push({ x: q.x, z: q.z, ry: k * 1.1, sc: k % 3 === 0 ? 0.9 + (k % 2) * 0.15 : 1.1 });
+        }
+      }
+      beachInstanced(bakeParts(G.hibiscus), hib);
+
+      // Palms (and every 4th spot an umbrella) replace the primitive palms/umbrellas
+      const palms = [], umbrellas = [];
+      let idx = 0;
+      for (let s = 14; s < L - 10; s += 16) {
+        for (const side of [-1, 1]) {
+          idx++;
+          const off = HALF + 8.0 + ((idx * 17) % 10);
+          const q = atLat(s, side * off);
+          if (!clearOfRoad(q.x, q.z, 5.8)) continue;
+          if (LIGHTHOUSES.some((b) => b.side === side && Math.abs(s - b.s) < 16)) continue;
+          if (side === 1 && s < 20) continue;
+          if (idx % 4 === 0) umbrellas.push({ x: q.x, z: q.z, ry: idx * 0.7, sc: 1.15 });
+          else palms.push({ x: q.x, z: q.z, ry: idx * 1.3, sc: 1.05 + (idx % 3) * 0.1 });
+        }
+      }
+      for (const [s, side, off, ry] of [[40, -1, 9.5, 0.4], [52, 1, 12, 2.1]]) {
+        const q = atLat(s, side * (HALF + off));
+        if (clearOfRoad(q.x, q.z, 5.8)) umbrellas.push({ x: q.x, z: q.z, ry, sc: 1.2 });
+      }
+      beachInstanced(bakeParts(G.palm), palms);
+      beachInstanced(bakeParts(G.umbrella), umbrellas);
+
+      // Surfboards planted in the sand
+      const boards = [];
+      for (const [s, side, off, ry] of [[36, -1, 5.2, 0.3], [47, 1, 6.0, -0.4], [15.5, -1, 5.0, 0.2], [150, -1, 6.0, 1.0], [236, 1, 5.6, 2.4], [330, -1, 5.4, -1.2], [470, 1, 6.2, 0.8]]) {
+        const q = atLat(s, side * (HALF + off));
+        if (!clearOfRoad(q.x, q.z, 4.0)) continue;
+        if (LIGHTHOUSES.some((b) => b.side === side && Math.abs(s - b.s) < 12)) continue;
+        boards.push({ x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) + ry, sc: 1.1 });
+      }
+      beachInstanced(bakeParts(G.surfboard), boards);
+
+      // Lighthouse beach: sandcastle, crab and turtle behind the rope posts, facing the road (models face +Z)
+      const lh = LIGHTHOUSES[0];
+      const castle = atLat(14.0, lh.side * (HALF + 11.6));
+      beachClone(G.sandcastle, { x: castle.x, z: castle.z, ry: faceRoad(castle.x, castle.z, castle.p) - 0.5, sc: 1.3 });
+      const crab = atLat(13.2, lh.side * (HALF + 6.8));
+      beachClone(G.crab, { x: crab.x, z: crab.z, ry: faceRoad(crab.x, crab.z, crab.p) + 1.1, sc: 1.55 });
+      const turtle = atLat(8.0, lh.side * (HALF + 7.2));
+      beachClone(G.turtle, { x: turtle.x, z: turtle.z, ry: faceRoad(turtle.x, turtle.z, turtle.p) + 0.85, sc: 1.6 });
+
+      // Sailboats on the ocean, gently bobbing
+      const boats = [];
+      for (let s = 12, i = 0; s < L; s += 46, i++) {
+        const lat = shoreLat(s) - [16, 30, 40, 22][i % 4];
+        const q = atLat(s, lat);
+        if (!clearOfRoad(q.x, q.z, 20)) continue;
+        boats.push({ x: q.x, y: 0.05, z: q.z, ry: [0.6, -0.4, 0.9, 0.2][i % 4] + alongRoad(q.p), sc: [1.5, 1.9, 1.6, 2.0][i % 4], phase: i * 1.7 });
+      }
+      bc.boats = boats;
+      bc.boatMeshes = beachInstanced(bakeParts(G.sailboat), boats, true);
+
+      bc.ready = true;
+      bc.counts = { posts: posts.length, hib: hib.length, palms: palms.length, umbrellas: umbrellas.length, boards: boards.length, boats: boats.length, arches: arches.length };
+      populateProps(activeThemeId);
+      applyThemeVisibility();
+    })
+    .catch((e) => console.warn('beach pack failed to load', e));
+
+  function applyBeachVisibility() {
+    const on = activeThemeId === 'beach';
+    bc.group.visible = on && bc.ready;
+    islandHills.visible = on;
+    beachSun.visible = on;
+  }
+
+  function updateBeach(time, camera) {
+    if (!bc.group.visible) return;
+    if (camera) {
+      camera.getWorldDirection(_sunDir);
+      _sunDir.y = 0;
+      if (_sunDir.lengthSq() > 1e-4) {
+        _sunDir.normalize();
+        _sunRight.set(-_sunDir.z, 0, _sunDir.x);
+        const portrait = camera.aspect < 1;
+        beachSun.position.copy(camera.position).addScaledVector(_sunDir, 230).addScaledVector(_sunRight, portrait ? -18 : -65);
+        beachSun.position.y = camera.position.y + (portrait ? 40 : 62);
+      }
+    }
+    if (bc.boatMeshes) {
+      bc.boats.forEach((b, i) => {
+        _q.setFromAxisAngle(_up, b.ry);
+        _m.compose(_p.set(b.x, b.y + Math.sin(time * 1.2 + b.phase) * 0.12, b.z), _q, _s.setScalar(b.sc));
+        for (const im of bc.boatMeshes) im.setMatrixAt(i, _m);
+      });
+      for (const im of bc.boatMeshes) im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   setTheme('countryside');
 
-  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, countryside: cs };
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, updateBeach, countryside: cs, beach: bc };
 }

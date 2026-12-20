@@ -79,6 +79,7 @@ const btnGo = document.getElementById('btn-go');
 const btnGoImg = document.getElementById('btn-go-img');
 function setAutoDrive(on) {
   autoDrive = !!on;
+  sim.autoCruise = autoDrive;
   if (btnGo) btnGo.classList.toggle('active', autoDrive);
   if (btnGoImg) btnGoImg.src = autoDrive ? './art/textures/ui_btn_stop.png' : './art/textures/ui_btn_go.png';
 }
@@ -330,16 +331,26 @@ async function enableLocalTilt() {
       if (res !== 'granted') return;
     } catch { return; }
   }
+  let tiltBaseline = null;
+  let smoothedTilt = 0;
+  window.addEventListener('orientationchange', () => { tiltBaseline = null; smoothedTilt = 0; });
   window.addEventListener('deviceorientation', (e) => {
-    if (e.beta == null) return;
+    if (e.beta == null && e.gamma == null) return;
     const isLandscape = window.innerWidth > window.innerHeight;
-    const angle = isLandscape ? e.beta : (e.gamma ?? 0);
-    const dead = 5;
-    let s = 0;
-    if (Math.abs(angle) > dead) {
-      s = Math.max(-1, Math.min(1, (Math.sign(angle) * (Math.abs(angle) - dead)) / 40));
+    const orient = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+    let rawAngle = 0;
+    if (isLandscape) {
+      const sign = (orient === 270 || orient === -90) ? -1 : 1;
+      rawAngle = (e.beta ?? 0) * sign;
+    } else {
+      rawAngle = (e.gamma ?? 0);
     }
-    localTiltSteer = s;
+    if (tiltBaseline === null) tiltBaseline = rawAngle;
+    const relAngle = rawAngle - tiltBaseline;
+    smoothedTilt += (relAngle - smoothedTilt) * 0.25;
+    localTiltSteer = mapTiltToSteer(smoothedTilt);
   });
 }
 
@@ -456,7 +467,7 @@ function updateInput() {
     input.brake = remoteInput.brake;
   } else {
     input.steer = kSteer !== 0 ? kSteer : (localTiltSteer ?? 0);
-    input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, autoDrive ? 1 : 0, demoMode ? 1 : 0);
+    input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, demoMode ? 1 : 0);
     input.brake = Math.max(kBrake, touchBrake);
   }
 }

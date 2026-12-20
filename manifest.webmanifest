@@ -1,0 +1,9 @@
+{
+  "name": "Sunny Road — 3D Kids Car Game",
+  "short_name": "Sunny Road",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#87CEFA",
+  "theme_color": "#87CEFA"
+}

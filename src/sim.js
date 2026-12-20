@@ -20,16 +20,16 @@ export const DEFAULT_CONFIG = {
   brakeDecel: 14.0,
   coastDecel: 3.2,
   offroadMaxSpeed: 6.5,
-  maxSteerRate: 1.85,
-  steerSmooth: 10.0,
+  maxSteerRate: 1.15,
+  steerSmooth: 6.5,
   roadGuardHalfWidth: 8.2,
   guideLeadTarget: 13.5,
   guideMinLead: 7.5,
   guideMaxLead: 24.0,
   guideTurnThreshold: 0.28,
   guideAssistStrength: 0.95,
-  tiltDeadzoneDeg: 5.0,
-  tiltMaxDeg: 45.0,
+  tiltDeadzoneDeg: 9.0,
+  tiltMaxDeg: 55.0,
   starCount: 10,
   starCollectRadius: 4.8,
 };
@@ -51,7 +51,7 @@ export function mapTiltToSteer(tiltDeg, opts = {}) {
   const abs = Math.abs(tiltDeg);
   if (abs <= dead) return 0;
   const norm = clamp((abs - dead) / Math.max(1, maxDeg - dead), 0, 1);
-  const curved = norm * (0.65 + 0.35 * norm);
+  const curved = norm * (0.35 + 0.65 * norm);
   return Math.sign(tiltDeg) * curved;
 }
 
@@ -180,15 +180,24 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   }
 
   const speedFactor = clamp(p.speed / 4.5, 0, 1);
-  let turnDelta = -p.steer * cfg.maxSteerRate * speedFactor * dt;
+  const playerTurn = -p.steer * cfg.maxSteerRate * speedFactor;
+  let turnRate = playerTurn;
 
   if (state.guideEnabled && p.speed > 1.0) {
     const aim = track.sampleAtDistance(closest.s + 10.0);
     const desiredHeading = Math.atan2(-(aim.x - p.x), -(aim.z - p.z));
     const headingErr = wrapAngle(desiredHeading - p.heading);
-    const assistScale = cfg.guideAssistStrength * (1 - 0.55 * Math.abs(p.steer));
-    turnDelta += clamp(headingErr, -1.2, 1.2) * assistScale * dt;
+    const halfRoad = track.roadWidth / 2;
+    const edgePressure = clamp((Math.abs(closest.lateral) / halfRoad - 0.55) / 0.70, 0, 1);
+    if (playerTurn * headingErr > 0) {
+      // Player initiated a turn with the curve: blend into the apex so it feels effortless
+      turnRate = playerTurn * 0.45 + clamp(headingErr, -1.2, 1.2) * (cfg.guideAssistStrength * 1.65);
+    } else {
+      const assistScale = cfg.guideAssistStrength * (0.90 + edgePressure * 1.10);
+      turnRate = playerTurn + clamp(headingErr, -1.2, 1.2) * assistScale;
+    }
   }
+  let turnDelta = turnRate * dt;
 
   const trackErr = wrapAngle(closest.heading - p.heading);
   if (Math.abs(trackErr) > Math.PI * 0.48) {

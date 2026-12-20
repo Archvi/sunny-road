@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt } from './sim.js';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -746,8 +746,7 @@ function enableLocalTilt() {
       const sideSign = (orient === 270 || orient === -90) ? -1 : 1;
       rawDeg = -Math.asin(Math.max(-1, Math.min(1, ay / mag))) * (180 / Math.PI) * sideSign;
     } else {
-      const upSign = ay <= 0 ? 1 : -1;
-      rawDeg = Math.asin(Math.max(-1, Math.min(1, ax / mag))) * (180 / Math.PI) * upSign;
+      rawDeg = Math.asin(Math.max(-1, Math.min(1, ax / mag))) * (180 / Math.PI);
     }
     latestRawTiltDeg = rawDeg;
     const sm = sim.cfg.tiltSmooth ?? 0.45;

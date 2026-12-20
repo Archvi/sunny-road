@@ -589,7 +589,7 @@
       <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
         <button class="choice-btn active" data-driver="driver_bear" title="Bear">🐻</button>
         <button class="choice-btn" data-driver="driver_bunny" title="Bunny">🐰</button>
-        <button class="choice-btn" data-driver="driver_dino" title="Dino">🦕</button>
+        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="./art/textures/ui_driver_dino.png" alt="Dino" /></button>
       </div>
       <div class="tray-divider"></div>
       <div id="topper-row" style="display:flex;gap:8px;align-items:center;">
@@ -628,6 +628,7 @@
       <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="./art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
       <div class="tray-divider"></div>
       <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide: ON</button>
+      <button id="btn-new-car" class="drawer-pill" title="Pick a New Driver & Car">🔄 New Car</button>
       <button id="btn-phone" style="display:none" class="drawer-pill" title="Share & Parent Summary">📱 Parents</button>
     </div>
 
@@ -678,7 +679,7 @@
           <span>Bunny</span>
         </button>
         <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
-          <span class="driver-emoji">🦕</span>
+          <img src="./art/textures/ui_driver_dino.png" alt="Dino" />
           <span>Dino</span>
         </button>
       </div>
@@ -699,6 +700,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=22"></script>
+  <script type="module" src="./src/game.js?v=23"></script>
 </body>
 </html>

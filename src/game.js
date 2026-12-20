@@ -901,6 +901,16 @@ document.querySelectorAll('[data-pick-driver]').forEach((btn) => {
 });
 
 // Mark onboarded as soon as player leaves Garage to drive
+const btnNewCar = document.getElementById('btn-new-car');
+if (btnNewCar) {
+  btnNewCar.addEventListener('click', () => {
+    try { localStorage.removeItem(STORAGE_ONBOARD_KEY); } catch {}
+    setGarageOpen(false);
+    syncStartOverlayStep();
+    startOverlay.classList.remove('hidden');
+  });
+}
+
 if (btnGarageClose) {
   btnGarageClose.addEventListener('click', () => {
     markOnboarded();

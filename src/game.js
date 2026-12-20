@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js';
+import { createTrack } from './track.js?v=31';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=31';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -12,10 +12,10 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js';
-import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js';
-import { createAudio } from './audio.js';
+} from './carBuilder.js?v=31';
+import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=31';
+import { buildWorld, THEMES } from './worldBuilder.js?v=31';
+import { createAudio } from './audio.js?v=31';
 
 const params = new URLSearchParams(location.search);
 const startOverlayEarly = document.getElementById('start-overlay');
@@ -64,8 +64,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('./art/car_player.glb', 'player', PALETTE.playerRed),
-  loadCarOrFallback('./art/car_guide.glb', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('./art/car_player.glb?v=31', 'player', PALETTE.playerRed),
+  loadCarOrFallback('./art/car_guide.glb?v=31', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -1040,12 +1040,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=31',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=31', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=31',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=31',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=31', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=31', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1106,9 +1106,9 @@ async function previewHeroDriver(id, withCelebration = true) {
   }
 }
 
-function syncStartOverlayStep() {
-  const done = isOnboarded();
-  charSelectActive = !done && !autoStart && !earlyStarted && !initGarage;
+function syncStartOverlayStep(forceCharSelect = false) {
+  const done = !forceCharSelect && isOnboarded();
+  charSelectActive = forceCharSelect || (!done && !autoStart && !earlyStarted && !initGarage);
   if (onboardDriverStep) onboardDriverStep.classList.toggle('active', !done);
   if (returnStartStep) returnStartStep.classList.toggle('active', done);
   startOverlay.classList.toggle('char-select-mode', charSelectActive);
@@ -1194,7 +1194,7 @@ if (btnNewCar) {
   btnNewCar.addEventListener('click', () => {
     try { localStorage.removeItem(STORAGE_ONBOARD_KEY); } catch {}
     setGarageOpen(false);
-    syncStartOverlayStep();
+    syncStartOverlayStep(true);
     startOverlay.classList.remove('hidden');
   });
 }
@@ -1237,6 +1237,7 @@ if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDr
 let ws = null;
 let wsFailures = 0;
 function connectWS(force = false) {
+  if (location.hostname.endsWith('github.io')) return;
   if (force) wsFailures = 0;
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
   if (wsFailures >= 2) return;

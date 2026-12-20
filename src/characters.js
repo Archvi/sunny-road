@@ -111,42 +111,42 @@ registerCharacter('driver_bear', {
   name: 'Bear',
   emoji: '🐻',
   slot: 'seat',
-  glbUrl: './art/characters/driver_bear.glb?v=31',
+  glbUrl: './art/characters/driver_bear.glb?v=32',
   build: () => buildFallbackDriver(0xC98A55),
 });
 registerCharacter('driver_bunny', {
   name: 'Bunny',
   emoji: '🐰',
   slot: 'seat',
-  glbUrl: './art/characters/driver_bunny.glb?v=31',
+  glbUrl: './art/characters/driver_bunny.glb?v=32',
   build: () => buildFallbackDriver(0xF5F0EA),
 });
 registerCharacter('driver_dino', {
   name: 'Dino',
   emoji: '🦕',
   slot: 'seat',
-  glbUrl: './art/characters/driver_dino.glb?v=31',
+  glbUrl: './art/characters/driver_dino.glb?v=32',
   build: () => buildFallbackDriver(0x62C370),
 });
 registerCharacter('driver_cat', {
   name: 'Cat',
   emoji: '🐱',
   slot: 'seat',
-  glbUrl: './art/characters/driver_cat.glb?v=31',
+  glbUrl: './art/characters/driver_cat.glb?v=32',
   build: () => buildFallbackDriver(0xFF9F43),
 });
 registerCharacter('driver_panda', {
   name: 'Panda',
   emoji: '🐼',
   slot: 'seat',
-  glbUrl: './art/characters/driver_panda.glb?v=31',
+  glbUrl: './art/characters/driver_panda.glb?v=32',
   build: () => buildFallbackDriver(0xF5F6FA),
 });
 registerCharacter('driver_robot', {
   name: 'Robot',
   emoji: '🤖',
   slot: 'seat',
-  glbUrl: './art/characters/driver_robot.glb?v=31',
+  glbUrl: './art/characters/driver_robot.glb?v=32',
   build: () => buildFallbackDriver(0x54C7EC),
 });
 

@@ -756,11 +756,11 @@ function enableLocalTilt() {
       rawDeg = Math.asin(Math.max(-1, Math.min(1, ax / mag))) * (180 / Math.PI) * upSign;
     }
     latestRawTiltDeg = rawDeg;
-    const sm = sim.config.tiltSmooth ?? 0.45;
+    const sm = sim.cfg.tiltSmooth ?? 0.45;
     smoothedTilt += (rawDeg - smoothedTilt) * sm;
     localTiltSteer = mapTiltToSteer(smoothedTilt, {
-      deadzoneDeg: sim.config.tiltDeadzoneDeg,
-      maxDeg: sim.config.tiltMaxDeg,
+      deadzoneDeg: sim.cfg.tiltDeadzoneDeg,
+      maxDeg: sim.cfg.tiltMaxDeg,
     });
   });
 
@@ -881,7 +881,7 @@ const DEBUG_SPECS = [
   { key: 'fairyTriggerLat',     label: 'fairyTriggerLat (m)',  min: 4.5,  max: 7.5,  step: 0.25 },
 ];
 const DEFAULT_DEBUG_SNAPSHOT = {};
-for (const sp of DEBUG_SPECS) DEFAULT_DEBUG_SNAPSHOT[sp.key] = sim.config[sp.key];
+for (const sp of DEBUG_SPECS) DEFAULT_DEBUG_SNAPSHOT[sp.key] = sim.cfg[sp.key];
 const debugInputs = new Map();
 
 function buildDebugSliders() {
@@ -895,7 +895,7 @@ function buildDebugSliders() {
     const lbl = document.createElement('span');
     lbl.textContent = sp.label;
     const valEl = document.createElement('span');
-    const curVal = sim.config[sp.key];
+    const curVal = sim.cfg[sp.key];
     valEl.textContent = String(curVal);
     top.append(lbl, valEl);
 
@@ -907,7 +907,7 @@ function buildDebugSliders() {
     inp.value = String(curVal);
     inp.addEventListener('input', () => {
       const v = Number(inp.value);
-      sim.config[sp.key] = v;
+      sim.cfg[sp.key] = v;
       valEl.textContent = String(v);
     });
     debugInputs.set(sp.key, { inp, valEl });
@@ -934,7 +934,7 @@ if (btnDbgReset) {
   btnDbgReset.addEventListener('click', () => {
     for (const sp of DEBUG_SPECS) {
       const def = DEFAULT_DEBUG_SNAPSHOT[sp.key];
-      sim.config[sp.key] = def;
+      sim.cfg[sp.key] = def;
       const ref = debugInputs.get(sp.key);
       if (ref) { ref.inp.value = String(def); ref.valEl.textContent = String(def); }
     }
@@ -943,7 +943,7 @@ if (btnDbgReset) {
 if (btnDbgCopy) {
   btnDbgCopy.addEventListener('click', async () => {
     const out = {};
-    for (const sp of DEBUG_SPECS) out[sp.key] = sim.config[sp.key];
+    for (const sp of DEBUG_SPECS) out[sp.key] = sim.cfg[sp.key];
     const txt = JSON.stringify(out, null, 2);
     try {
       await navigator.clipboard.writeText(txt);

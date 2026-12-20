@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createTrack } from './track.js?v=35';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=35';
+import { createTrack } from './track.js';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js';
 import {
   PALETTE,
   loadCarOrFallback,
   attachGuideTurnArrows,
   updateCarRig,
+  updateCarHoodAndEngine,
   setCarPaint,
   setCarDecal,
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=35';
-import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js?v=35';
-import { buildWorld, THEMES } from './worldBuilder.js?v=35';
-import { createAudio } from './audio.js?v=35';
+} from './carBuilder.js';
+import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
+import { buildWorld, THEMES } from './worldBuilder.js';
+import { createAudio } from './audio.js';
 
 const params = new URLSearchParams(location.search);
 const startOverlayEarly = document.getElementById('start-overlay');
@@ -64,8 +65,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('./art/car_player.glb?v=35', 'player', PALETTE.playerRed),
-  loadCarOrFallback('./art/car_guide.glb?v=35', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('art/car_player.glb?v=36', 'player', PALETTE.playerRed),
+  loadCarOrFallback('art/car_guide.glb', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -208,6 +209,8 @@ function markCheckup(key) {
   checkupDone[key] = true;
   const el = document.getElementById(`badge-${key}`);
   if (el) el.classList.add('done');
+  const stepEl = document.getElementById(`step-pill-${key === 'charge' ? 'fix' : key}`);
+  if (stepEl) stepEl.classList.add('done');
   if (!checkupAllCelebrated && checkupDone.wash && checkupDone.air && checkupDone.charge) {
     checkupAllCelebrated = true;
     const cx = window.innerWidth * 0.5;
@@ -255,28 +258,214 @@ function updateWashUI() {
   if (btnRinseHose) btnRinseHose.classList.toggle('ready', washScrub >= 0.9 || sim.player.dirt > 0.08);
 }
 
+const CHECKUP_TABS = new Set(['wash', 'air', 'fix']);
+const STYLE_TABS = new Set(['paint', 'wheels', 'driver', 'worlds']);
+let activeGarageMode = 'checkup'; // 'checkup' | 'style'
+let lastCheckupTab = 'wash';
+let lastStyleTab = 'paint';
+
+// Checkup Step 2: Close-Up Tire Pump state
+let tireAirPct = 0.35;
+let isHoldingPump = false;
+let pumpPulseAccum = 0;
+const pumpPctLabel = document.getElementById('pump-pct-label');
+const pumpBarFill = document.getElementById('pump-bar-fill');
+const btnHoldPump = document.getElementById('btn-hold-pump');
+const holdPumpText = document.getElementById('hold-pump-text');
+
+function syncTirePumpUI() {
+  const pct = Math.round(Math.max(0, Math.min(1, tireAirPct)) * 100);
+  if (pumpPctLabel) pumpPctLabel.textContent = `${pct}%`;
+  if (pumpBarFill) pumpBarFill.style.width = `${pct}%`;
+  if (holdPumpText) holdPumpText.textContent = pct >= 100 ? '✅ FULL AIR!' : 'HOLD TO PUMP!';
+  const pill = document.getElementById('step-pill-air');
+  if (pill && pct >= 100) pill.classList.add('done');
+}
+
+// Checkup Step 3: 2-Beat Open-Hood 3D Engine Fix state
+const ENGINE_PARTS_META = [
+  { key: 'gear',    name: 'gear',       img: 'art/textures/ui_part_gear.png' },
+  { key: 'battery', name: 'battery',    img: 'art/textures/ui_part_battery.png' },
+  { key: 'spark',   name: 'spark plug', img: 'art/textures/ui_part_spark.png' },
+];
+let enginePartIdx = 0;
+let engineFixBeat = 'remove'; // 'remove' | 'replace' | 'done'
+const fixStepTitle = document.getElementById('fix-step-title');
+const fixStepSub = document.getElementById('fix-step-sub');
+const btnFixAction = document.getElementById('btn-fix-action');
+const fixPartImg = document.getElementById('fix-part-img');
+const fixActionLabel = document.getElementById('fix-action-label');
+
+function getCurrentEngineMeta() {
+  return ENGINE_PARTS_META[enginePartIdx % ENGINE_PARTS_META.length];
+}
+function syncEngineFixUI() {
+  const meta = getCurrentEngineMeta();
+  if (fixPartImg) fixPartImg.src = meta.img;
+  if (!fixStepTitle || !fixStepSub || !btnFixAction || !fixActionLabel) return;
+  fixStepTitle.className = `fix-step-title ${engineFixBeat === 'remove' ? 'beat1' : engineFixBeat === 'replace' ? 'beat2' : 'done'}`;
+  btnFixAction.className = `fix-action-btn ${engineFixBeat === 'remove' ? 'beat1' : engineFixBeat === 'replace' ? 'beat2' : 'done'}`;
+  if (engineFixBeat === 'remove') {
+    fixStepTitle.textContent = `1. Take out the smoky ${meta.name}!`;
+    fixStepSub.textContent = 'Tap the wobbly part inside the open hood';
+    fixActionLabel.textContent = 'Tap to Remove';
+  } else if (engineFixBeat === 'replace') {
+    fixStepTitle.textContent = `2. Put in the shiny new ${meta.name}!`;
+    fixStepSub.textContent = 'Tap here or the glowing cyan socket';
+    fixActionLabel.textContent = 'Snap New In!';
+  } else {
+    fixStepTitle.textContent = '✨ Engine Purring Smoothly!';
+    fixStepSub.textContent = 'Hood closed — ready to roll!';
+    fixActionLabel.textContent = 'Fix Another';
+    const pill = document.getElementById('step-pill-fix');
+    if (pill) pill.classList.add('done');
+  }
+}
+
+function advanceEngineFixBeat(clientX, clientY) {
+  const cx = clientX ?? window.innerWidth * 0.5;
+  const cy = clientY ?? window.innerHeight * 0.40;
+  if (engineFixBeat === 'remove') {
+    engineFixBeat = 'replace';
+    audio.playWrenchClick(1);
+    hopCar(0.18);
+    spawnBubbles(cx, cy, 8);
+    syncEngineFixUI();
+  } else if (engineFixBeat === 'replace') {
+    engineFixBeat = 'done';
+    audio.playWrenchClick(2);
+    audio.playFairyChime();
+    audio.playStarChime(6);
+    triggerPartSnap();
+    hopCar(0.40);
+    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((col) => spawnSplatter(cx, cy, col, 6));
+    markCheckup('charge');
+    recordSkill('Engine Fix (Open Hood)');
+    syncEngineFixUI();
+  } else {
+    enginePartIdx = (enginePartIdx + 1) % ENGINE_PARTS_META.length;
+    engineFixBeat = 'remove';
+    audio.playWrenchClick(1);
+    syncEngineFixUI();
+  }
+}
+
+function setGarageMode(mode, targetTab = null) {
+  activeGarageMode = mode === 'style' ? 'style' : 'checkup';
+  document.body.classList.toggle('garage-mode-style', activeGarageMode === 'style');
+  document.body.classList.toggle('garage-mode-checkup', activeGarageMode === 'checkup');
+  document.querySelectorAll('.mode-switch-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.gmode === activeGarageMode);
+  });
+  const nextTab = targetTab || (activeGarageMode === 'style' ? lastStyleTab : lastCheckupTab);
+  setGarageTab(nextTab);
+}
+
 function setGarageTab(tab) {
+  if (tab === 'parts') tab = 'wheels';
+  if (tab === 'turbo') tab = 'air';
   activeGarageTab = tab;
-  if (tab !== 'turbo') closeHoodTray();
+  if (CHECKUP_TABS.has(tab)) {
+    activeGarageMode = 'checkup';
+    lastCheckupTab = tab;
+    document.body.classList.remove('garage-mode-style');
+    document.body.classList.add('garage-mode-checkup');
+  } else if (STYLE_TABS.has(tab)) {
+    activeGarageMode = 'style';
+    lastStyleTab = tab;
+    document.body.classList.add('garage-mode-style');
+    document.body.classList.remove('garage-mode-checkup');
+  }
+  closeHoodTray();
+  document.querySelectorAll('.mode-switch-btn').forEach((b) => b.classList.toggle('active', b.dataset.gmode === activeGarageMode));
+  document.querySelectorAll('.step-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.style-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
   if (tab === 'wash') {
     if (sim.player.dirt < 0.35) {
-      // Auto-splash playful mud (Sim spec: <0.35 -> 0.65) so Wash always has mud spots to scrub!
       setPlayerDirt(sim, 0.65);
       setCarDirt(playerRig, sim.player.dirt, currentTheme);
     }
     washScrub = 0;
     activeMiniGame = { type: 'wash', progress: 0 };
     updateWashUI();
-  } else if (tab === 'paint') {
+  } else if (tab === 'air') {
     activeMiniGame = null;
-  } else if (tab === 'turbo') {
+    if (tireAirPct >= 1) tireAirPct = 0.35;
+    syncTirePumpUI();
+  } else if (tab === 'fix') {
     activeMiniGame = null;
+    if (engineFixBeat === 'done') {
+      enginePartIdx = (enginePartIdx + 1) % ENGINE_PARTS_META.length;
+      engineFixBeat = 'remove';
+    }
+    syncEngineFixUI();
   } else {
     activeMiniGame = null;
   }
+  isHoldingPump = false;
   scheduleHintHand();
+}
+
+document.querySelectorAll('.mode-switch-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playPopStamp(1.08);
+    setGarageMode(btn.dataset.gmode);
+  });
+});
+document.querySelectorAll('.step-pill-btn, .style-pill-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playPopStamp(1.1);
+    setGarageTab(btn.dataset.tab);
+  });
+});
+document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playPopStamp(1.15);
+    setGarageTab(btn.dataset.jumpTab);
+  });
+});
+if (btnHoldPump) {
+  const startPump = (e) => {
+    e.preventDefault();
+    audio.unlock();
+    if (tireAirPct >= 1) tireAirPct = 0.35;
+    isHoldingPump = true;
+    btnHoldPump.classList.add('pumping');
+    wheelSquashVel = -2.2;
+    audio.playBubblePop(tireAirPct);
+    syncTirePumpUI();
+  };
+  const stopPump = () => {
+    isHoldingPump = false;
+    btnHoldPump.classList.remove('pumping');
+  };
+  btnHoldPump.addEventListener('pointerdown', startPump);
+  window.addEventListener('pointerup', stopPump);
+  window.addEventListener('pointercancel', stopPump);
+}
+if (btnFixAction) {
+  btnFixAction.addEventListener('click', () => {
+    audio.unlock();
+    advanceEngineFixBeat();
+  });
+}
+const btnSolarChargeQuick = document.getElementById('btn-solar-charge-quick');
+if (btnSolarChargeQuick) {
+  btnSolarChargeQuick.addEventListener('click', () => {
+    audio.unlock();
+    audio.playGasRev();
+    hopCar(0.32);
+    spawnExhaustPuff(4);
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.40;
+    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((col, i) => spawnSplatter(cx + (i - 2) * 24, cy, col, 6));
+    markCheckup('charge');
+  });
 }
 
 function setGarageOpen(open) {
@@ -593,7 +782,21 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // 1-Finger 360° Garage Turntable Spin (short tap still honks + hops!)
+  if (activeGarageTab === 'air') {
+    if (tireAirPct >= 1) tireAirPct = 0.35;
+    isHoldingPump = true;
+    wheelSquashVel = -2.2;
+    audio.playBubblePop(tireAirPct);
+    spawnBubbles(e.clientX, e.clientY, 5);
+    syncTirePumpUI();
+    return;
+  }
+  if (activeGarageTab === 'fix') {
+    advanceEngineFixBeat(e.clientX, e.clientY);
+    return;
+  }
+  if (activeGarageMode === 'checkup') return;
+  // 1-Finger 360° Garage Turntable Spin in Style mode
   isSpinningCar = true;
   spinStartX = e.clientX;
   lastRubX = e.clientX;
@@ -1052,12 +1255,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png?v=35',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png?v=35', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png?v=35',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png?v=35',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png?v=35', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png?v=35', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: 'art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: 'art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: 'art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: 'art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: 'art/textures/ui_driver_panda.png', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: 'art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1267,7 +1470,6 @@ if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDr
 let ws = null;
 let wsFailures = 0;
 function connectWS(force = false) {
-  if (location.hostname.endsWith('github.io')) return;
   if (force) wsFailures = 0;
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
   if (wsFailures >= 2) return;
@@ -1487,7 +1689,7 @@ function updateInput() {
 const fairyRig = { root: new THREE.Group(), wingL: null, wingR: null, wandStar: null, halo: null, visAlpha: 0 };
 fairyRig.root.visible = false;
 scene.add(fairyRig.root);
-new GLTFLoader().load('./art/characters/helper_fairy.glb', (gltf) => {
+new GLTFLoader().load('art/characters/helper_fairy.glb', (gltf) => {
   const m = gltf.scene;
   m.scale.setScalar(1.35);
   fairyRig.root.add(m);
@@ -1669,6 +1871,35 @@ function animate(now) {
 
   setCarDirt(playerRig, sim.player.dirt, currentTheme);
   btnGarage.classList.toggle('muddy-cue', !garageOpen && sim.player.dirt >= 0.45);
+  if (garageOpen && activeGarageTab === 'air' && isHoldingPump && tireAirPct < 1) {
+    tireAirPct = Math.min(1, tireAirPct + dt * 0.58);
+    pumpPulseAccum += dt;
+    if (pumpPulseAccum >= 0.18) {
+      pumpPulseAccum = 0;
+      wheelSquashVel = -1.8;
+      audio.playBubblePop(tireAirPct);
+    }
+    syncTirePumpUI();
+    if (tireAirPct >= 1) {
+      isHoldingPump = false;
+      if (btnHoldPump) btnHoldPump.classList.remove('pumping');
+      audio.playStarChime(5);
+      hopCar(0.32);
+      spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.42, 0x22C55E, 18);
+      markCheckup('air');
+      recordSkill('Car Checkup (Tire Pump)');
+    }
+  }
+
+  const hoodShouldOpen = garageOpen && activeGarageTab === 'fix' && engineFixBeat !== 'done';
+  updateCarHoodAndEngine(playerRig, {
+    hoodOpenTarget: hoodShouldOpen ? 1.15 : 0,
+    brokenPart: (garageOpen && activeGarageTab === 'fix' && engineFixBeat !== 'done') ? getCurrentEngineMeta().key : null,
+    removedPart: engineFixBeat === 'replace',
+    time: sim.time,
+    dt,
+  });
+
   updateCarRig(playerRig, {
     wheelSpin: sim.player.wheelSpin,
     steer: sim.player.steer,
@@ -1756,8 +1987,8 @@ function animate(now) {
     }
     turnBanner.style.display = 'flex';
     turnBannerImg.src = sim.guide.turnSignal === 'left'
-      ? './art/textures/turn_arrow_left.png'
-      : './art/textures/turn_arrow_right.png';
+      ? 'art/textures/turn_arrow_left.png'
+      : 'art/textures/turn_arrow_right.png';
   } else {
     turnBanner.style.display = 'none';
     if (sim.guide.turnSignal === 'none') lastSpokenTurn = 'none';
@@ -1816,31 +2047,101 @@ function animate(now) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
   } else if (garageOpen) {
-    // Frame the ENTIRE car dead-center in the visible area clear of the Garage drawer
+    // Smooth 3D task-focused Garage cameras (~0.55s ease, zero hard cuts)
     const w = window.innerWidth;
     const h = window.innerHeight;
     const rect = garageDrawer.getBoundingClientRect();
     const coveredH = Math.max(0, h - rect.top);
     const isLandMobile = h <= 460;
-    camera.setViewOffset(w, h, 0, coveredH * (isLandMobile ? 0.50 : 0.48), w, h);
-    const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.14 + garageOrbitOffset;
-    const camDist = w <= 680 ? 7.6 : (isLandMobile ? 7.4 : 6.0);
-    const camY = isLandMobile ? 2.35 : 2.45;
-    desiredCam.set(
-      sim.player.x - Math.sin(orbit) * camDist,
-      camY,
-      sim.player.z - Math.cos(orbit) * camDist
-    );
-    desiredLook.set(sim.player.x, isLandMobile ? 0.85 : 0.85, sim.player.z);
+    camera.setViewOffset(w, h, 0, coveredH * (isLandMobile ? 0.46 : 0.44), w, h);
+    playerRig.root.updateMatrixWorld(true);
+    const rx = Math.cos(sim.player.heading);
+    const rz = -Math.sin(sim.player.heading);
+
+    if (activeGarageTab === 'air' && playerRig.wheels?.fr) {
+      const wp = new THREE.Vector3();
+      playerRig.wheels.fr.getWorldPosition(wp);
+      const dist = isLandMobile ? 2.15 : 2.45;
+      desiredCam.set(wp.x + rx * dist + fx * 0.25, wp.y + 0.24, wp.z + rz * dist + fz * 0.25);
+      desiredLook.set(wp.x, wp.y + 0.04, wp.z);
+    } else if (activeGarageTab === 'fix' && engineFixBeat !== 'done') {
+      const bp = new THREE.Vector3();
+      if (playerRig.engineBayAnchor) {
+        playerRig.engineBayAnchor.getWorldPosition(bp);
+      } else {
+        bp.set(sim.player.x + fx * 1.06, 0.90, sim.player.z + fz * 1.06);
+      }
+      const liftY = isLandMobile ? 1.70 : 2.35;
+      const fwdOff = isLandMobile ? 2.05 : 1.55;
+      desiredCam.set(bp.x + fx * fwdOff, bp.y + liftY, bp.z + fz * fwdOff);
+      desiredLook.set(bp.x - fx * 0.04, bp.y - 0.05, bp.z - fz * 0.04);
+    } else if (activeGarageTab === 'wheels') {
+      const orbit = sim.player.heading - Math.PI * 0.5 + garageOrbitOffset;
+      const camDist = isLandMobile ? 5.2 : 5.6;
+      desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, 1.25, sim.player.z - Math.cos(orbit) * camDist);
+      desiredLook.set(sim.player.x, 0.65, sim.player.z);
+    } else if (activeGarageTab === 'driver') {
+      const orbit = sim.player.heading - 0.55 + garageOrbitOffset;
+      const camDist = isLandMobile ? 4.3 : 4.8;
+      desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, 2.05, sim.player.z - Math.cos(orbit) * camDist);
+      desiredLook.set(sim.player.x, 1.18, sim.player.z);
+    } else {
+      const spinOff = activeGarageMode === 'style' ? garageOrbitOffset : 0;
+      const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.12 + spinOff;
+      const camDist = w <= 680 ? 7.4 : (isLandMobile ? 7.0 : 5.8);
+      const camY = isLandMobile ? 2.25 : 2.35;
+      desiredCam.set(
+        sim.player.x - Math.sin(orbit) * camDist,
+        camY,
+        sim.player.z - Math.cos(orbit) * camDist
+      );
+      desiredLook.set(sim.player.x, 0.88, sim.player.z);
+    }
     if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
       camPos.copy(desiredCam);
       camLook.copy(desiredLook);
     } else {
-      camPos.lerp(desiredCam, Math.min(1, dt * 7));
-      camLook.lerp(desiredLook, Math.min(1, dt * 9));
+      const k = 1 - Math.exp(-6.5 * dt);
+      camPos.lerp(desiredCam, k);
+      camLook.lerp(desiredLook, k);
     }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+
+    // Draw live circular green Tire Air ring + cyan hose over the zoomed-in hubcap
+    if (fxCtx && activeGarageTab === 'air' && playerRig.wheels?.fr) {
+      camera.updateMatrixWorld();
+      const wp = new THREE.Vector3();
+      playerRig.wheels.fr.getWorldPosition(wp);
+      wp.project(camera);
+      const sx = (wp.x * 0.5 + 0.5) * w;
+      const sy = (-wp.y * 0.5 + 0.5) * h;
+      const radius = Math.min(w, h) * (isLandMobile ? 0.18 : 0.14);
+      fxCtx.save();
+      fxCtx.strokeStyle = '#0ea5e9';
+      fxCtx.lineWidth = 7;
+      fxCtx.lineCap = 'round';
+      fxCtx.beginPath();
+      fxCtx.moveTo(sx + radius * 0.72, sy + radius * 0.52);
+      fxCtx.lineTo(sx + radius * 1.35, sy + radius * 1.15);
+      fxCtx.lineTo(sx + radius * 1.15, h);
+      fxCtx.stroke();
+      fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+      fxCtx.lineWidth = 10;
+      fxCtx.beginPath();
+      fxCtx.arc(sx, sy, radius, 0, Math.PI * 2);
+      fxCtx.stroke();
+      fxCtx.strokeStyle = tireAirPct >= 1 ? '#22c55e' : '#38bdf8';
+      fxCtx.lineWidth = 10;
+      fxCtx.beginPath();
+      fxCtx.arc(sx, sy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.05, tireAirPct));
+      fxCtx.stroke();
+      fxCtx.fillStyle = '#facc15';
+      fxCtx.beginPath();
+      fxCtx.arc(sx + radius * 0.72, sy + radius * 0.52, 7, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
   } else if (cameraMode === 'first') {
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     playerRig.root.updateMatrixWorld(true);

@@ -65,10 +65,17 @@ function ensureHoodDecal(root) {
   decal.name = 'hood_decal';
   decal.renderOrder = 4;
   decal.rotation.x = -Math.PI / 2;
-  // car_player.glb body_paint top hood sits at y=1.01, z in [-1.57, -0.84]
-  decal.position.set(0, 1.078, -1.16);
-  const host = root.getObjectByName('chassis_group') || root;
-  host.add(decal);
+  const hoodLid = root.getObjectByName('hood_lid');
+  if (hoodLid) {
+    // hood_lid pivot sits at (0, 1.005, -0.68); place decal flush on top of hinged hood
+    decal.position.set(0, 0.082, -0.46);
+    hoodLid.add(decal);
+  } else {
+    // Fallback for cars without hinged hood_lid
+    decal.position.set(0, 1.078, -1.16);
+    const host = root.getObjectByName('chassis_group') || root;
+    host.add(decal);
+  }
   return decal;
 }
 
@@ -255,6 +262,7 @@ function ensureMudSplatters(root, chassisGroup) {
     }
     m.userData.baseScale = [s[6][0] * 2.4, s[6][2] * 2.4, 1];
     m.userData.threshold = s[7];
+    m.userData.onHood = s[1] > 1.0;
     m.userData.colorSlot = idx % 2;
     m.visible = false;
     group.add(m);
@@ -270,7 +278,7 @@ export function setCarDirt(rig, dirtLevel = 0, theme = 'countryside') {
   for (const m of rig.mudSplatters.children) {
     const th = m.userData.threshold ?? 0.1;
     const local = Math.max(0, Math.min(1, (d - th) / 0.22));
-    m.visible = local > 0.02;
+    m.visible = local > 0.02 && !(m.userData.onHood && (rig.hoodAngle || 0) > 0.08);
     if (m.visible) {
       const bs = m.userData.baseScale;
       const sc = 0.25 + local * 0.75;
@@ -321,6 +329,21 @@ export function bindCarRig(root, baseWheelR = 0.38) {
     mudSplatters,
     cabinGroup: find('cabin_group') || find('cabin_upper'),
     bodyPaint: find('body_paint'),
+    hoodLid: find('hood_lid'),
+    hoodPaint: find('hood_paint'),
+    hoodAngle: 0,
+    engineBayAnchor: find('engine_bay_anchor'),
+    engineSlots: {
+      battery: find('engine_slot_battery'),
+      spark: find('engine_slot_spark'),
+      gear: find('engine_slot_gear'),
+    },
+    engineParts: {
+      battery: find('engine_part_battery'),
+      spark: find('engine_part_spark'),
+      gear: find('engine_part_gear'),
+    },
+    enginePartBaseY: {},
     hoodDecal,
     dashWheel: find('cockpit_wheel') || find('dash_wheel'),
     dashBlinkL: dashBlink.l,
@@ -341,16 +364,91 @@ export function bindCarRig(root, baseWheelR = 0.38) {
     roofAnchor: find('character_roof_anchor'),
     turnSprites: null,
   };
+  for (const [k, part] of Object.entries(rig.engineParts)) {
+    if (part) {
+      rig.enginePartBaseY[k] = part.position.y;
+      part.traverse((o) => {
+        if (o.isMesh && o.material) o.material = o.material.clone();
+      });
+    }
+  }
+  for (const slot of Object.values(rig.engineSlots)) {
+    if (slot) {
+      slot.traverse((o) => {
+        if (o.isMesh && o.material) o.material = o.material.clone();
+      });
+    }
+  }
   return rig;
 }
 
 export function setCarPaint(rig, hexColor) {
-  if (!rig.bodyPaint) return;
-  rig.bodyPaint.traverse((obj) => {
-    if (obj.isMesh && obj.material && obj.material.color) {
-      obj.material.color.setHex(hexColor);
+  const targets = [rig.bodyPaint, rig.hoodPaint].filter(Boolean);
+  for (const rootObj of targets) {
+    rootObj.traverse((obj) => {
+      if (obj.isMesh && obj.material && obj.material.color) {
+        obj.material.color.setHex(hexColor);
+      }
+    });
+  }
+}
+
+export function updateCarHoodAndEngine(rig, { hoodOpenTarget = 0, brokenPart = null, removedPart = false, time = 0, dt = 0.016 } = {}) {
+  if (!rig) return;
+  const target = Math.max(0, Math.min(1.2, hoodOpenTarget));
+  rig.hoodAngle = (rig.hoodAngle || 0) + (target - (rig.hoodAngle || 0)) * (1 - Math.exp(-7.0 * dt));
+  if (rig.hoodLid) {
+    rig.hoodLid.rotation.x = rig.hoodAngle;
+  }
+  const parts = rig.engineParts || {};
+  const slots = rig.engineSlots || {};
+  for (const key of ['gear', 'battery', 'spark']) {
+    const part = parts[key];
+    const slot = slots[key];
+    const isBroken = brokenPart === key;
+    if (part) {
+      const baseY = rig.enginePartBaseY?.[key] ?? part.position.y;
+      if (isBroken && removedPart) {
+        part.visible = false;
+      } else {
+        part.visible = true;
+        if (isBroken) {
+          part.position.y = baseY + Math.abs(Math.sin(time * 10)) * 0.055;
+          part.rotation.z = Math.sin(time * 15) * 0.18;
+        } else {
+          part.position.y = baseY;
+          part.rotation.z = 0;
+        }
+        part.traverse((o) => {
+          if (o.isMesh && o.material && 'emissive' in o.material) {
+            if (isBroken) {
+              o.material.emissive.setHex(0xFF3B30);
+              o.material.emissiveIntensity = 0.45 + 0.35 * Math.abs(Math.sin(time * 7));
+            } else {
+              o.material.emissive.setHex(0x000000);
+              o.material.emissiveIntensity = 0;
+            }
+          }
+        });
+      }
     }
-  });
+    if (slot) {
+      slot.traverse((o) => {
+        if (o.isMesh && o.material && 'emissive' in o.material) {
+          if (isBroken && removedPart) {
+            o.material.emissive.setHex(0x00E5FF);
+            o.material.emissiveIntensity = 0.65 + 0.55 * Math.abs(Math.sin(time * 8));
+          } else if (isBroken) {
+            o.material.emissive.setHex(0xFF595E);
+            o.material.emissiveIntensity = 0.35;
+          } else {
+            o.material.emissive.setHex(0x34C759);
+            o.material.emissiveIntensity = 0.18;
+          }
+        }
+      });
+    }
+  }
 }
 
 export function setCarDecal(rig, texture) {

@@ -6,8 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Sunny Road — 3D Kids Car Game</title>
-  <link rel="preload" as="image" href="./art/textures/turn_arrow_left.png" />
-  <link rel="preload" as="image" href="./art/textures/turn_arrow_right.png" />
+  <link rel="preload" as="image" href="art/textures/turn_arrow_left.png" />
+  <link rel="preload" as="image" href="art/textures/turn_arrow_right.png" />
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
@@ -533,6 +533,11 @@
       .big-action-pill { padding: 8px 14px; font-size: 16px; }
       .big-action-pill.turbo { padding: 8px 16px; font-size: 16px; }
     }
+    @media (max-width: 480px) {
+      .mode-switch-btn { padding: 6px 12px; font-size: 13px; }
+      .step-pill-btn { padding: 5px 10px; font-size: 12px; }
+      #btn-garage-close { padding: 9px 15px !important; font-size: 16px !important; }
+    }
     @media (max-height: 460px) {
       .star-pill { font-size: 17px; padding: 4px 10px 4px 7px; }
       .star-pill img { width: 24px; height: 24px; }
@@ -796,12 +801,231 @@
     @media (max-height: 440px) {
       #road-event-pill { top: calc(env(safe-area-inset-top, 0px) + 58px); font-size: 14px; padding: 6px 14px; }
     }
+
+    /* === Garage 2-Mode Redesign (Checkup vs Style) + Task Focus === */
+    #garage-top-nav {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      left: calc(env(safe-area-inset-left, 0px) + 12px);
+      z-index: 42;
+      display: none;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 7px;
+      pointer-events: auto;
+    }
+    body.garage-open #garage-top-nav { display: flex; }
+    body.garage-open #garage-checkup-bar { display: none !important; }
+    .mode-switch-pill {
+      display: inline-flex;
+      background: rgba(255,255,255,0.94);
+      border: 3px solid #fff;
+      border-radius: 999px;
+      padding: 3px;
+      box-shadow: 0 6px 18px rgba(15,23,42,0.16);
+      gap: 3px;
+    }
+    .mode-switch-btn {
+      border: none;
+      background: transparent;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-weight: 900;
+      font-size: 14px;
+      color: #475569;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+    }
+    .mode-switch-btn.active[data-gmode="checkup"] {
+      background: linear-gradient(180deg, #ff9f1c, #f97316);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(249,115,22,0.35);
+    }
+    .mode-switch-btn.active[data-gmode="style"] {
+      background: linear-gradient(180deg, #8b5cf6, #7c3aed);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(124,58,237,0.35);
+    }
+    .checkup-step-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .step-pill-btn {
+      border: 2.5px solid #fff;
+      background: rgba(255,255,255,0.92);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-weight: 900;
+      font-size: 13px;
+      color: #334155;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(15,23,42,0.12);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.12s ease, background 0.18s ease;
+    }
+    .step-pill-btn.active {
+      background: #0ea5e9;
+      color: #fff;
+    }
+    .step-pill-btn.done {
+      background: #22c55e;
+      color: #fff;
+    }
+    .step-pill-btn.done.active {
+      box-shadow: 0 0 0 3px #fff, 0 4px 14px rgba(34,197,94,0.4);
+    }
+    .style-subtab-bar {
+      display: none;
+      gap: 6px;
+      background: rgba(255,255,255,0.95);
+      border: 3px solid #fff;
+      border-radius: 999px;
+      padding: 5px 8px;
+      box-shadow: 0 8px 22px rgba(15,23,42,0.16);
+      pointer-events: auto;
+    }
+    body.garage-mode-style .style-subtab-bar { display: flex; }
+    body.garage-mode-style .checkup-step-row { display: none; }
+    .style-pill-btn {
+      border: none;
+      background: #f1f5f9;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 900;
+      font-size: 14px;
+      color: #334155;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+    .style-pill-btn.active {
+      background: linear-gradient(180deg, #8b5cf6, #7c3aed);
+      color: #fff;
+    }
+    .garage-dock-bar { display: none !important; }
+    .task-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .pump-meter-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 148px;
+    }
+    .pump-meter-label {
+      font-weight: 900;
+      font-size: 14px;
+      color: #0f172a;
+      display: flex;
+      justify-content: space-between;
+    }
+    .pump-bar-track {
+      width: 156px;
+      height: 14px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 2px solid #cbd5e1;
+    }
+    .pump-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+    .hold-pump-btn {
+      border: 3px solid #fff;
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #fff;
+      font-weight: 900;
+      font-size: 16px;
+      padding: 12px 20px;
+      border-radius: 20px;
+      box-shadow: 0 6px 16px rgba(2,132,199,0.35);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .hold-pump-btn:active, .hold-pump-btn.pumping {
+      transform: scale(0.95);
+      background: linear-gradient(180deg, #22c55e, #16a34a);
+    }
+    .next-step-pill {
+      border: 2.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-weight: 900;
+      font-size: 14px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .fix-prompt-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      text-align: left;
+      max-width: 220px;
+    }
+    .fix-step-title {
+      font-weight: 900;
+      font-size: 15px;
+      color: #0f172a;
+    }
+    .fix-step-title.beat1 { color: #dc2626; }
+    .fix-step-title.beat2 { color: #0284c7; }
+    .fix-step-title.done { color: #16a34a; }
+    .fix-step-sub {
+      font-weight: 700;
+      font-size: 12px;
+      color: #475569;
+    }
+    .fix-action-btn {
+      border: 3px solid #fff;
+      border-radius: 18px;
+      padding: 10px 16px;
+      font-weight: 900;
+      font-size: 15px;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 16px rgba(15,23,42,0.18);
+    }
+    .fix-action-btn img { width: 32px; height: 32px; object-fit: contain; }
+    .fix-action-btn.beat1 { background: linear-gradient(180deg, #ff595e, #dc2626); }
+    .fix-action-btn.beat2 { background: linear-gradient(180deg, #22c55e, #16a34a); animation: pulseSnap 1.1s infinite ease-in-out; }
+    .fix-action-btn.done { background: linear-gradient(180deg, #0ea5e9, #0284c7); }
+    @keyframes pulseSnap {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+    @media (max-height: 440px) {
+      #garage-top-nav { top: 8px; left: 8px; gap: 5px; }
+      .mode-switch-btn { padding: 5px 11px; font-size: 13px; }
+      .step-pill-btn { padding: 4px 10px; font-size: 12px; }
+      .style-pill-btn { padding: 6px 11px; font-size: 13px; }
+      .hold-pump-btn { padding: 9px 15px; font-size: 14px; }
+      .fix-action-btn { padding: 8px 13px; font-size: 13px; }
+    }
   </style>
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/build/three.module.js",
-        "three/addons/": "./vendor/three/examples/jsm/"
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -811,10 +1035,21 @@
   <canvas id="paint-fx-canvas"></canvas>
   <div id="garage-hint-hand" aria-hidden="true">👆</div>
   <button id="btn-garage-close" title="Go Drive!">▶️ DRIVE!</button>
+  <div id="garage-top-nav" aria-label="Garage Modes">
+    <div class="mode-switch-pill" role="tablist">
+      <button class="mode-switch-btn active" data-gmode="checkup">🔧 Checkup</button>
+      <button class="mode-switch-btn" data-gmode="style">🎨 Style</button>
+    </div>
+    <div class="checkup-step-row" role="tablist" aria-label="Checkup Steps">
+      <button class="step-pill-btn active" data-tab="wash" id="step-pill-wash">🫧 1. Wash</button>
+      <button class="step-pill-btn" data-tab="air" id="step-pill-air">🛞 2. Air</button>
+      <button class="step-pill-btn" data-tab="fix" id="step-pill-fix">🔧 3. Fix</button>
+    </div>
+  </div>
   <div id="garage-checkup-bar" aria-label="Car Checkup">
-    <span class="checkup-pill" id="badge-wash">🫧 Wash <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
-    <span class="checkup-pill" id="badge-air">🛞 Air <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
-    <span class="checkup-pill" id="badge-charge">⚡ Charge <img class="check-ok" src="./art/textures/ui_badge_check.png" alt="Done" /></span>
+    <span class="checkup-pill" id="badge-wash">🫧 Wash <img class="check-ok" src="art/textures/ui_badge_check.png" alt="Done" /></span>
+    <span class="checkup-pill" id="badge-air">🛞 Air <img class="check-ok" src="art/textures/ui_badge_check.png" alt="Done" /></span>
+    <span class="checkup-pill" id="badge-charge">⚡ Charge <img class="check-ok" src="art/textures/ui_badge_check.png" alt="Done" /></span>
   </div>
 
   
@@ -838,7 +1073,7 @@
   </section>
 
   <div id="turn-banner">
-    <img id="turn-banner-img" src="./art/textures/turn_arrow_left.png" alt="Turn" />
+    <img id="turn-banner-img" src="art/textures/turn_arrow_left.png" alt="Turn" />
   </div>
 
   <div id="road-event-pill" aria-live="polite"></div>
@@ -846,7 +1081,7 @@
     <div class="hud-top">
       <div class="hud-left">
         <div class="star-pill" title="Stars Collected">
-          <img src="./art/textures/fx_star.png" alt="Stars" />
+          <img src="art/textures/fx_star.png" alt="Stars" />
           <span id="star-count">0 / 10</span>
         </div>
         <button id="btn-mute" class="mini-round-btn" title="Sound On / Mute" aria-label="Toggle Sound">🔊</button>
@@ -855,10 +1090,10 @@
 
       <div class="hud-right">
         <button id="btn-cam" class="icon-btn" title="Switch 1st / 3rd Person Camera">
-          <img src="./art/textures/ui_btn_cam.png" alt="Camera View" />
+          <img src="art/textures/ui_btn_cam.png" alt="Camera View" />
         </button>
         <button id="btn-garage" class="icon-btn" title="Garage & Wash">
-          <img src="./art/textures/ui_btn_garage.png" alt="Garage" />
+          <img src="art/textures/ui_btn_garage.png" alt="Garage" />
         </button>
       </div>
     </div>
@@ -866,10 +1101,10 @@
     <div class="hud-bottom">
       <div class="left-drive-col">
         <button id="btn-horn" class="icon-btn horn-mini" title="Horn">
-          <img src="./art/textures/ui_btn_horn.png" alt="Horn" />
+          <img src="art/textures/ui_btn_horn.png" alt="Horn" />
         </button>
         <button id="btn-brake" class="pedal-btn brake" title="Brake">
-          <img src="./art/textures/ui_pedal_brake.png" alt="Brake Pedal" />
+          <img src="art/textures/ui_pedal_brake.png" alt="Brake Pedal" />
         </button>
       </div>
 
@@ -880,7 +1115,7 @@
       </div>
 
       <button id="btn-gas" class="pedal-btn gas" title="Gas">
-        <img src="./art/textures/ui_pedal_gas.png" alt="Gas Pedal" />
+        <img src="art/textures/ui_pedal_gas.png" alt="Gas Pedal" />
       </button>
     </div>
   </div>
@@ -895,14 +1130,14 @@
         <button id="btn-hood-close" class="hood-close" aria-label="Close">✕</button>
       </div>
       <div class="hood-row" id="hood-slots">
-        <div class="hood-slot" data-slot="circle" title="Circle Slot"><span class="slot-shape">⭕</span><img src="./art/textures/ui_part_gear.png" alt="Gear" /></div>
-        <div class="hood-slot" data-slot="square" title="Square Slot"><span class="slot-shape">🟦</span><img src="./art/textures/ui_part_battery.png" alt="Battery" /></div>
-        <div class="hood-slot" data-slot="triangle" title="Triangle Slot"><span class="slot-shape">🔺</span><img src="./art/textures/ui_part_spark.png" alt="Spark" /></div>
+        <div class="hood-slot" data-slot="circle" title="Circle Slot"><span class="slot-shape">⭕</span><img src="art/textures/ui_part_gear.png" alt="Gear" /></div>
+        <div class="hood-slot" data-slot="square" title="Square Slot"><span class="slot-shape">🟦</span><img src="art/textures/ui_part_battery.png" alt="Battery" /></div>
+        <div class="hood-slot" data-slot="triangle" title="Triangle Slot"><span class="slot-shape">🔺</span><img src="art/textures/ui_part_spark.png" alt="Spark" /></div>
       </div>
       <div class="hood-row" id="hood-parts">
-        <button class="hood-part-btn" data-part="square" title="Square Battery"><img src="./art/textures/ui_part_battery.png" alt="Battery" /></button>
-        <button class="hood-part-btn" data-part="triangle" title="Triangle Spark"><img src="./art/textures/ui_part_spark.png" alt="Spark" /></button>
-        <button class="hood-part-btn" data-part="circle" title="Circle Gear"><img src="./art/textures/ui_part_gear.png" alt="Gear" /></button>
+        <button class="hood-part-btn" data-part="square" title="Square Battery"><img src="art/textures/ui_part_battery.png" alt="Battery" /></button>
+        <button class="hood-part-btn" data-part="triangle" title="Triangle Spark"><img src="art/textures/ui_part_spark.png" alt="Spark" /></button>
+        <button class="hood-part-btn" data-part="circle" title="Circle Gear"><img src="art/textures/ui_part_gear.png" alt="Gear" /></button>
       </div>
     </div>
     <!-- Tab 1: Mud-to-Sparkle Wash -->
@@ -912,16 +1147,47 @@
         <span class="wash-dot" id="wash-dot-2">🫧</span>
         <span class="wash-dot" id="wash-dot-3">🫧</span>
       </div>
-      <button id="btn-rinse-hose" class="big-action-pill hose"><img src="./art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
+      <button id="btn-rinse-hose" class="big-action-pill hose"><img src="art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
       <button id="btn-splash-mud" class="big-action-pill mud">🟤 Mud!</button>
+      <button class="next-step-pill" data-jump-tab="air">Next: Air →</button>
+    </div>
+
+    <!-- Checkup Step 2: Close-Up Tire Pump -->
+    <div class="garage-subtray" data-panel="air">
+      <div class="task-card">
+        <div class="pump-meter-wrap">
+          <div class="pump-meter-label"><span>🛞 Tire Air</span><span id="pump-pct-label">35%</span></div>
+          <div class="pump-bar-track"><div class="pump-bar-fill" id="pump-bar-fill" style="width:35%"></div></div>
+        </div>
+        <button id="btn-hold-pump" class="hold-pump-btn" title="Hold to Pump Tire">
+          <img src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
+          <span id="hold-pump-text">HOLD TO PUMP!</span>
+        </button>
+        <button class="next-step-pill" data-jump-tab="fix">Next: Fix →</button>
+      </div>
+    </div>
+
+    <!-- Checkup Step 3: 2-Beat Open-Hood Engine Fix -->
+    <div class="garage-subtray" data-panel="fix">
+      <div class="task-card">
+        <div class="fix-prompt-col">
+          <div class="fix-step-title beat1" id="fix-step-title">1. Take out the smoky gear!</div>
+          <div class="fix-step-sub" id="fix-step-sub">Tap the wobbly part inside the open hood</div>
+        </div>
+        <button id="btn-fix-action" class="fix-action-btn beat1">
+          <img id="fix-part-img" src="art/textures/ui_part_gear.png" alt="Part" />
+          <span id="fix-action-label">Tap to Remove</span>
+        </button>
+        <button id="btn-solar-charge-quick" class="next-step-pill" title="Solar Charge Boost">⚡ Charge</button>
+      </div>
     </div>
 
     <!-- Tab 2: Instant Splash Paint + Color Mixing -->
     <div class="garage-subtray" data-panel="paint" id="paint-row">
       <div class="paint-group primary-group">
-        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="./art/textures/ui_bucket_red.png" alt="Red" /></button>
-        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="./art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
-        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="./art/textures/ui_bucket_blue.png" alt="Blue" /></button>
+        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="art/textures/ui_bucket_red.png" alt="Red" /></button>
+        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
+        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="art/textures/ui_bucket_blue.png" alt="Blue" /></button>
         <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
           <span class="mix-dot" id="mix-slot-a"></span>
           <span>+</span>
@@ -938,21 +1204,30 @@
       </div>
     </div>
 
-    <!-- Tab 3: 1-Tap Boing Parts (Wheels, Drivers, Toppers, Stickers) -->
-    <div class="garage-subtray" data-panel="parts">
+    <!-- Style Sub-Tab 2: Wheels + Speed Tier (Low Side Camera Focus) -->
+    <div class="garage-subtray" data-panel="wheels">
       <div id="wheel-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><img src="./art/textures/ui_wheel_racing.png" alt="Racing" /><span class="wheel-pips">🛣️⚡⚡</span></span></button>
-        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><img src="./art/textures/ui_wheel_classic.png" alt="Balanced" /><span class="wheel-pips">🛣️🌿</span></span></button>
-        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><img src="./art/textures/ui_wheel_monster.png" alt="Monster" /><span class="wheel-pips">🌿⚡⚡</span></span></button>
+        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><img src="art/textures/ui_wheel_racing.png" alt="Racing" /><span class="wheel-pips">🛣️⚡⚡</span></span></button>
+        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><img src="art/textures/ui_wheel_classic.png" alt="Balanced" /><span class="wheel-pips">🛣️🌿</span></span></button>
+        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><img src="art/textures/ui_wheel_monster.png" alt="Monster" /><span class="wheel-pips">🌿⚡⚡</span></span></button>
       </div>
       <div class="tray-divider"></div>
+      <div id="speed-row" class="checkup-group">
+        <button class="choice-btn" data-speed="1" title="Turtle Slow"><img src="art/textures/ui_speed_turtle.png" alt="Slow" /></button>
+        <button class="choice-btn active" data-speed="2" title="Bunny Medium"><img src="art/textures/ui_speed_bunny.png" alt="Medium" /></button>
+        <button class="choice-btn" data-speed="3" title="Cheetah Fast"><img src="art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
+      </div>
+    </div>
+
+    <!-- Style Sub-Tab 3: Driver + Topper + Hood Sticker (Cockpit Camera Focus) -->
+    <div class="garage-subtray" data-panel="driver">
       <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img src="./art/textures/ui_driver_bear.png?v=35" alt="Bear" /></button>
-        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img src="./art/textures/ui_driver_bunny.png?v=35" alt="Bunny" /></button>
-        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="./art/textures/ui_driver_dino.png?v=35" alt="Dino" /></button>
-      <button class="choice-btn" data-driver="driver_cat" title="Cat"><img src="./art/textures/ui_driver_cat.png?v=35" alt="Cat" /></button>
-      <button class="choice-btn" data-driver="driver_panda" title="Panda"><img src="./art/textures/ui_driver_panda.png?v=35" alt="Panda" /></button>
-      <button class="choice-btn" data-driver="driver_robot" title="Robot"><img src="./art/textures/ui_driver_robot.png?v=35" alt="Robot" /></button>
+        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img src="art/textures/ui_driver_bear.png" alt="Bear" /></button>
+        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img src="art/textures/ui_driver_bunny.png" alt="Bunny" /></button>
+        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="art/textures/ui_driver_dino.png" alt="Dino" /></button>
+        <button class="choice-btn" data-driver="driver_cat" title="Cat"><img src="art/textures/ui_driver_cat.png" alt="Cat" /></button>
+        <button class="choice-btn" data-driver="driver_panda" title="Panda"><img src="art/textures/ui_driver_panda.png" alt="Panda" /></button>
+        <button class="choice-btn" data-driver="driver_robot" title="Robot"><img src="art/textures/ui_driver_robot.png" alt="Robot" /></button>
       </div>
       <div class="tray-divider"></div>
       <div id="topper-row" style="display:flex;gap:8px;align-items:center;">
@@ -964,48 +1239,41 @@
       </div>
       <div class="tray-divider"></div>
       <div id="decal-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn active" data-decal="star"><img src="./art/textures/decal_star.png" alt="Star" /></button>
-        <button class="choice-btn" data-decal="heart"><img src="./art/textures/decal_heart.png" alt="Heart" /></button>
-        <button class="choice-btn" data-decal="circle"><img src="./art/textures/decal_circle.png" alt="Circle" /></button>
-        <button class="choice-btn" data-decal="triangle"><img src="./art/textures/decal_triangle.png" alt="Triangle" /></button>
-        <button class="choice-btn" data-decal="lightning"><img src="./art/textures/decal_lightning.png" alt="Lightning" /></button>
-      </div>
-    </div>
-
-    <!-- Tab 4: Garage Checkup (Pump, Solar Charge, Pop-the-Hood) + Speed Tier -->
-    <div class="garage-subtray" data-panel="turbo">
-      <div id="speed-row" class="checkup-group">
-        <button class="choice-btn" data-speed="1"><img src="./art/textures/ui_speed_turtle.png" alt="Slow" /></button>
-        <button class="choice-btn active" data-speed="2"><img src="./art/textures/ui_speed_bunny.png" alt="Medium" /></button>
-        <button class="choice-btn" data-speed="3"><img src="./art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
-      </div>
-      <div class="tray-divider turbo-divider"></div>
-      <div class="checkup-group">
-        <button id="btn-tire-pump" class="checkup-btn pump" title="Squishy Tire Pump"><img src="./art/textures/ui_tool_pump.png" alt="" /> <span id="pump-label">0/3</span></button>
-        <button id="btn-solar-charge" class="checkup-btn charge" title="Rainbow Solar Charger"><img src="./art/textures/ui_tool_charger.png" alt="" /> <span id="charge-label">0/3</span></button>
-        <button id="btn-hood-fix" class="checkup-btn hood" title="Pop the Hood Shape Fix"><img src="./art/textures/ui_part_gear.png" alt="" /> <span id="hood-label">0/3</span></button>
+        <button class="choice-btn active" data-decal="star"><img src="art/textures/decal_star.png" alt="Star" /></button>
+        <button class="choice-btn" data-decal="heart"><img src="art/textures/decal_heart.png" alt="Heart" /></button>
+        <button class="choice-btn" data-decal="circle"><img src="art/textures/decal_circle.png" alt="Circle" /></button>
+        <button class="choice-btn" data-decal="triangle"><img src="art/textures/decal_triangle.png" alt="Triangle" /></button>
+        <button class="choice-btn" data-decal="lightning"><img src="art/textures/decal_lightning.png" alt="Lightning" /></button>
       </div>
     </div>
 
     <!-- Tab 5: Worlds & Helpers -->
     <div class="garage-subtray" data-panel="worlds">
-      <button class="theme-btn active" data-theme="countryside" title="Countryside"><img src="./art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
-      <button class="theme-btn" data-theme="city" title="Toy City"><img src="./art/textures/ui_theme_city.png" alt="Toy City" /></button>
-      <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img src="./art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
-      <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="./art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
+      <button class="theme-btn active" data-theme="countryside" title="Countryside"><img src="art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
+      <button class="theme-btn" data-theme="city" title="Toy City"><img src="art/textures/ui_theme_city.png" alt="Toy City" /></button>
+      <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img src="art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
+      <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
       <div class="tray-divider"></div>
       <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide: ON</button>
       <button id="btn-new-car" class="drawer-pill" title="Pick a New Driver & Car">🔄 New Car</button>
-      <button id="btn-phone" class="drawer-pill" style="display:none" title="Share & Parent Summary">📱 Parents</button>
+      <button id="btn-phone" class="drawer-pill" title="Share & Parent Summary">📱 Parents</button>
+    </div>
+
+    <!-- Style Mode Sub-Tab Switcher -->
+    <div class="style-subtab-bar" role="tablist" aria-label="Style Categories">
+      <button class="style-pill-btn active" data-tab="paint">🎨 Paint</button>
+      <button class="style-pill-btn" data-tab="wheels">🛞 Wheels</button>
+      <button class="style-pill-btn" data-tab="driver">🐻 Driver</button>
+      <button class="style-pill-btn" data-tab="worlds">🌍 World</button>
     </div>
 
     <!-- Main 5-Icon Bottom Dock -->
     <div class="garage-dock-bar" role="tablist" aria-label="Garage Stations">
-      <button class="dock-tab active" data-tab="wash" title="Wash"><img src="./art/textures/ui_tool_sponge.png" alt="Wash" /></button>
-      <button class="dock-tab" data-tab="paint" title="Paint"><img src="./art/textures/ui_tool_brush.png" alt="Paint" /></button>
-      <button class="dock-tab" data-tab="parts" title="Parts"><img src="./art/textures/ui_tool_wrench.png" alt="Parts" /></button>
-      <button class="dock-tab" data-tab="turbo" title="Turbo"><img src="./art/textures/ui_tool_pump.png" alt="Turbo" /></button>
-      <button class="dock-tab" data-tab="worlds" title="Worlds"><img src="./art/textures/ui_theme_countryside.png" alt="Worlds" /></button>
+      <button class="dock-tab active" data-tab="wash" title="Wash"><img src="art/textures/ui_tool_sponge.png" alt="Wash" /></button>
+      <button class="dock-tab" data-tab="paint" title="Paint"><img src="art/textures/ui_tool_brush.png" alt="Paint" /></button>
+      <button class="dock-tab" data-tab="parts" title="Parts"><img src="art/textures/ui_tool_wrench.png" alt="Parts" /></button>
+      <button class="dock-tab" data-tab="turbo" title="Turbo"><img src="art/textures/ui_tool_pump.png" alt="Turbo" /></button>
+      <button class="dock-tab" data-tab="worlds" title="Worlds"><img src="art/textures/ui_theme_countryside.png" alt="Worlds" /></button>
     </div>
     <div id="steam-note"></div>
   </aside>
@@ -1038,7 +1306,7 @@
       <div class="roster-sidebar">
         <div class="roster-header">
           <div class="roster-selected-slot">
-            <img id="roster-slot-img" src="./art/textures/ui_driver_bear.png?v=35" alt="Selected Driver" />
+            <img id="roster-slot-img" src="art/textures/ui_driver_bear.png" alt="Selected Driver" />
           </div>
           <div class="roster-title-col">
             <span class="roster-kicker">Sunny Road</span>
@@ -1048,27 +1316,27 @@
 
         <div class="roster-grid-panel" role="listbox" aria-label="Choose Your Driver">
           <button class="driver-pick-card active" data-pick-driver="driver_bear" aria-label="Bear Driver">
-            <img src="./art/textures/ui_driver_bear.png?v=35" alt="Bear" />
+            <img src="art/textures/ui_driver_bear.png" alt="Bear" />
             <span>Bear</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
-            <img src="./art/textures/ui_driver_bunny.png?v=35" alt="Bunny" />
+            <img src="art/textures/ui_driver_bunny.png" alt="Bunny" />
             <span>Bunny</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
-            <img src="./art/textures/ui_driver_dino.png?v=35" alt="Dino" />
+            <img src="art/textures/ui_driver_dino.png" alt="Dino" />
             <span>Dino</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_cat" aria-label="Cat Driver">
-            <img src="./art/textures/ui_driver_cat.png?v=35" alt="Cat" />
+            <img src="art/textures/ui_driver_cat.png" alt="Cat" />
             <span>Cat</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_panda" aria-label="Panda Driver">
-            <img src="./art/textures/ui_driver_panda.png?v=35" alt="Panda" />
+            <img src="art/textures/ui_driver_panda.png" alt="Panda" />
             <span>Panda</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_robot" aria-label="Robot Driver">
-            <img src="./art/textures/ui_driver_robot.png?v=35" alt="Robot" />
+            <img src="art/textures/ui_driver_robot.png" alt="Robot" />
             <span>Robot</span>
           </button>
         </div>
@@ -1086,10 +1354,10 @@
     <div id="return-start-step" class="start-step">
       <div class="return-actions">
         <button id="btn-play" title="Drive Now">
-          <img src="./art/textures/ui_btn_go.png" alt="Drive" />
+          <img src="art/textures/ui_btn_go.png" alt="Drive" />
         </button>
         <button id="btn-start-garage" class="start-garage-btn" title="Customize in Garage">
-          <img src="./art/textures/ui_btn_garage.png" alt="" />
+          <img src="art/textures/ui_btn_garage.png" alt="" />
           <span>Garage</span>
         </button>
       </div>
@@ -1097,6 +1365,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=35"></script>
+  <script type="module" src="src/game.js"></script>
 </body>
 </html>

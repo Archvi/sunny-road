@@ -24,8 +24,19 @@ if (params.get('autostart') === '1' && startOverlayEarly) {
   startOverlayEarly.classList.add('hidden');
 }
 let earlyStarted = false;
+let motionPermissionState = (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') ? 'needs-tap' : 'auto';
+let latestRawTiltDeg = 0;
+let earlyPermissionPromise = null;
 if (btnPlayEarly && startOverlayEarly) {
-  btnPlayEarly.addEventListener('click', () => { earlyStarted = true; startOverlayEarly.classList.add('hidden'); });
+  btnPlayEarly.addEventListener('click', () => {
+    earlyStarted = true;
+    startOverlayEarly.classList.add('hidden');
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && !earlyPermissionPromise) {
+      earlyPermissionPromise = DeviceMotionEvent.requestPermission()
+        .then((res) => { motionPermissionState = res; return res; })
+        .catch(() => { motionPermissionState = 'denied'; return 'denied'; });
+    }
+  });
 }
 const autoStart = params.get('autostart') === '1';
 const demoMode = params.get('demo') === '1';
@@ -203,7 +214,13 @@ function setGarageTab(tab) {
     if (sim.player.dirt < 0.35) {
       // Auto-splash playful mud (Sim spec: <0.35 -> 0.65) so Wash always has mud spots to scrub!
       setPlayerDirt(sim, 0.65);
-      setCarDirt(playerRig, sim.player.dirt, currentTheme);
+      if (debugPanel && debugPanel.classList.contains('open')) {
+    if (dbgRawDeg) dbgRawDeg.textContent = latestRawTiltDeg.toFixed(1) + '°';
+    if (dbgSteer) dbgSteer.textContent = (input.steer || 0).toFixed(2);
+    if (dbgSpeed) dbgSpeed.textContent = (sim.player.speed || 0).toFixed(1);
+    if (dbgPerm) dbgPerm.textContent = motionPermissionState;
+  }
+  setCarDirt(playerRig, sim.player.dirt, currentTheme);
     }
     washScrub = 0;
     activeMiniGame = { type: 'wash', progress: 0 };
@@ -704,10 +721,14 @@ function enableLocalTilt() {
     attachMotionAndOrient();
   };
   if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-    DeviceMotionEvent.requestPermission().then((res) => {
+    const p = earlyPermissionPromise || DeviceMotionEvent.requestPermission();
+    earlyPermissionPromise = p;
+    p.then((res) => {
+      motionPermissionState = res;
       if (res === 'granted') attachTiltListeners();
-    }).catch(() => {});
+    }).catch(() => { motionPermissionState = 'denied'; });
   } else {
+    motionPermissionState = 'auto';
     attachTiltListeners();
   }
   function attachMotionAndOrient() {
@@ -724,16 +745,23 @@ function enableLocalTilt() {
     gotMotion = true;
     const isLandscape = window.innerWidth > window.innerHeight;
     let rawDeg = 0;
+    const orient = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
     if (isLandscape) {
-      // Auto-cancels iOS vs Android gravity sign AND ±90° landscape flip!
-      const sideSign = ax >= 0 ? 1 : -1;
+      const sideSign = (orient === 270 || orient === -90) ? -1 : 1;
       rawDeg = -Math.asin(Math.max(-1, Math.min(1, ay / mag))) * (180 / Math.PI) * sideSign;
     } else {
       const upSign = ay <= 0 ? 1 : -1;
       rawDeg = Math.asin(Math.max(-1, Math.min(1, ax / mag))) * (180 / Math.PI) * upSign;
     }
-    smoothedTilt += (rawDeg - smoothedTilt) * 0.45;
-    localTiltSteer = mapTiltToSteer(smoothedTilt);
+    latestRawTiltDeg = rawDeg;
+    const sm = sim.config.tiltSmooth ?? 0.45;
+    smoothedTilt += (rawDeg - smoothedTilt) * sm;
+    localTiltSteer = mapTiltToSteer(smoothedTilt, {
+      deadzoneDeg: sim.config.tiltDeadzoneDeg,
+      maxDeg: sim.config.tiltMaxDeg,
+    });
   });
 
   // Fallback: deviceorientation (if devicemotion isn't provided)
@@ -769,7 +797,7 @@ document.getElementById('btn-play').addEventListener('click', startGame);
 applyTheme(currentTheme, false);
 applyCameraMode(cameraMode, false);
 if (initGarage) setGarageOpen(true);
-if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); }
+if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); if (earlyStarted) enableLocalTilt(); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)
 // Quietly caps retries so solo play / static hosting never spams console errors.
@@ -824,6 +852,108 @@ function connectWS(force = false) {
 }
 connectWS();
 btnPhone.addEventListener('click', () => connectWS(true));
+
+
+// === Live Constants Debug Panel ===
+const debugPanel = document.getElementById('debug-panel');
+const btnDebug = document.getElementById('btn-debug');
+const btnDebugClose = document.getElementById('btn-debug-close');
+const btnReqTilt = document.getElementById('btn-req-tilt');
+const btnDbgCopy = document.getElementById('btn-dbg-copy');
+const btnDbgReset = document.getElementById('btn-dbg-reset');
+const dbgSlidersHost = document.getElementById('dbg-sliders');
+const dbgRawDeg = document.getElementById('dbg-rawdeg');
+const dbgSteer = document.getElementById('dbg-steer');
+const dbgSpeed = document.getElementById('dbg-speed');
+const dbgPerm = document.getElementById('dbg-perm');
+
+const DEBUG_SPECS = [
+  { key: 'maxSteerRate',        label: 'maxSteerRate (rad/s)', min: 0.8,  max: 3.5,  step: 0.05 },
+  { key: 'steerSmooth',         label: 'steerSmooth',          min: 3,    max: 20,   step: 0.5 },
+  { key: 'tiltDeadzoneDeg',     label: 'tiltDeadzoneDeg (°)',  min: 0,    max: 15,   step: 0.5 },
+  { key: 'tiltMaxDeg',          label: 'tiltMaxDeg (°)',       min: 12,   max: 60,   step: 1 },
+  { key: 'tiltSmooth',          label: 'tiltSmooth',           min: 0.1,  max: 1.0,  step: 0.05 },
+  { key: 'guideAssistStrength', label: 'guideAssistStrength',  min: 0,    max: 1.5,  step: 0.05 },
+  { key: 'activeSteerYield',    label: 'activeSteerYield',     min: 0,    max: 1.0,  step: 0.05 },
+  { key: 'maxSpeed',            label: 'maxSpeed',             min: 4,    max: 24,   step: 0.5 },
+  { key: 'autoCruiseSpeed',     label: 'autoCruiseSpeed',      min: 4,    max: 20,   step: 0.5 },
+  { key: 'fairyTriggerSec',     label: 'fairyTriggerSec (s)',  min: 0.4,  max: 3.0,  step: 0.1 },
+  { key: 'fairyTriggerLat',     label: 'fairyTriggerLat (m)',  min: 4.5,  max: 7.5,  step: 0.25 },
+];
+const DEFAULT_DEBUG_SNAPSHOT = {};
+for (const sp of DEBUG_SPECS) DEFAULT_DEBUG_SNAPSHOT[sp.key] = sim.config[sp.key];
+const debugInputs = new Map();
+
+function buildDebugSliders() {
+  if (!dbgSlidersHost) return;
+  dbgSlidersHost.innerHTML = '';
+  for (const sp of DEBUG_SPECS) {
+    const row = document.createElement('div');
+    row.className = 'dbg-row';
+    const top = document.createElement('div');
+    top.className = 'dbg-row-top';
+    const lbl = document.createElement('span');
+    lbl.textContent = sp.label;
+    const valEl = document.createElement('span');
+    const curVal = sim.config[sp.key];
+    valEl.textContent = String(curVal);
+    top.append(lbl, valEl);
+
+    const inp = document.createElement('input');
+    inp.type = 'range';
+    inp.min = String(sp.min);
+    inp.max = String(sp.max);
+    inp.step = String(sp.step);
+    inp.value = String(curVal);
+    inp.addEventListener('input', () => {
+      const v = Number(inp.value);
+      sim.config[sp.key] = v;
+      valEl.textContent = String(v);
+    });
+    debugInputs.set(sp.key, { inp, valEl });
+    row.append(top, inp);
+    dbgSlidersHost.appendChild(row);
+  }
+}
+buildDebugSliders();
+
+if (btnDebug && debugPanel) {
+  btnDebug.addEventListener('click', () => debugPanel.classList.toggle('open'));
+}
+if (btnDebugClose && debugPanel) {
+  btnDebugClose.addEventListener('click', () => debugPanel.classList.remove('open'));
+}
+if (btnReqTilt) {
+  btnReqTilt.addEventListener('click', () => {
+    tiltListening = false;
+    earlyPermissionPromise = null;
+    enableLocalTilt();
+  });
+}
+if (btnDbgReset) {
+  btnDbgReset.addEventListener('click', () => {
+    for (const sp of DEBUG_SPECS) {
+      const def = DEFAULT_DEBUG_SNAPSHOT[sp.key];
+      sim.config[sp.key] = def;
+      const ref = debugInputs.get(sp.key);
+      if (ref) { ref.inp.value = String(def); ref.valEl.textContent = String(def); }
+    }
+  });
+}
+if (btnDbgCopy) {
+  btnDbgCopy.addEventListener('click', async () => {
+    const out = {};
+    for (const sp of DEBUG_SPECS) out[sp.key] = sim.config[sp.key];
+    const txt = JSON.stringify(out, null, 2);
+    try {
+      await navigator.clipboard.writeText(txt);
+      btnDbgCopy.textContent = '✅ Copied!';
+      setTimeout(() => { btnDbgCopy.textContent = '📋 Copy JSON'; }, 1500);
+    } catch {
+      window.prompt('Copy your tuned constants JSON:', txt);
+    }
+  });
+}
 
 // Camera helper vectors
 const camPos = new THREE.Vector3();

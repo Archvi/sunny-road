@@ -28,6 +28,12 @@ export const DEFAULT_CONFIG = {
   guideMaxLead: 24.0,
   guideTurnThreshold: 0.28,
   guideAssistStrength: 0.95,
+  activeSteerYield: 0.85,
+  tiltSmooth: 0.45,
+  fairyTriggerSec: 1.2,
+  fairyTriggerLat: 6.0,
+  onRoadDirtRate: 0.012,
+  offRoadDirtRate: 0.045,
   tiltDeadzoneDeg: 4.0,
   tiltMaxDeg: 32.0,
   starCount: 10,
@@ -223,7 +229,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       // Player initiated a turn with the curve: blend into the apex so it feels effortless
       turnRate = playerTurn * 0.75 + clamp(headingErr, -1.2, 1.2) * (cfg.guideAssistStrength * 0.95);
     } else {
-      const activeYield = 1 - clamp(Math.abs(p.steer), 0, 1) * 0.85;
+      const activeYield = 1 - clamp(Math.abs(p.steer), 0, 1) * (cfg.activeSteerYield ?? 0.85);
       const assistScale = cfg.guideAssistStrength * activeYield * (0.35 + edgePressure * 1.10);
       turnRate = playerTurn + clamp(headingErr, -1.2, 1.2) * assistScale;
     }
@@ -243,7 +249,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
   p.z += fz * p.speed * dt;
   p.wheelSpin += (p.speed / wheelRadius) * dt;
   if (p.speed > 0.5) {
-    const dirtRate = p.offroad ? 0.045 : 0.012;
+    const dirtRate = p.offroad ? (cfg.offRoadDirtRate ?? 0.045) : (cfg.onRoadDirtRate ?? 0.012);
     p.dirt = clamp((p.dirt || 0) + dirtRate * dt, 0, 1);
   }
 

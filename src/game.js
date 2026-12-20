@@ -67,7 +67,7 @@ const audio = createAudio();
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
   loadCarOrFallback('art/car_player.glb?v=36', 'player', PALETTE.playerRed),
-  loadCarOrFallback('art/car_guide.glb?v=40', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('art/car_guide.glb?v=41', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -528,6 +528,7 @@ document.getElementById('btn-garage-close').addEventListener('click', () => {
 const fxCanvas = document.getElementById('paint-fx-canvas');
 const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
 const fxParticles = [];
+let fxDirty = false;
 const bubbleImg = new Image();
 bubbleImg.src = new URL('../art/textures/fx_bubble.png', import.meta.url).href;
 let carBounceVel = 0;
@@ -1853,23 +1854,26 @@ function animate(now) {
     }
   }
 
-  if (fxCtx && fxCanvas && fxParticles.length > 0) {
+  if (fxCtx && fxCanvas && (fxParticles.length > 0 || fxDirty)) {
     fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-    for (let i = fxParticles.length - 1; i >= 0; i--) {
-      const pt = fxParticles[i];
-      pt.life -= dt;
-      if (pt.life <= 0) { fxParticles.splice(i, 1); continue; }
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vy += 260 * dt;
-      fxCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      fxCtx.fillStyle = pt.color;
-      fxCtx.beginPath();
-      fxCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-      fxCtx.fill();
+    fxDirty = false;
+    if (fxParticles.length > 0) {
+      fxDirty = true;
+      for (let i = fxParticles.length - 1; i >= 0; i--) {
+        const pt = fxParticles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) { fxParticles.splice(i, 1); continue; }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 260 * dt;
+        fxCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        fxCtx.fillStyle = pt.color;
+        fxCtx.beginPath();
+        fxCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
     }
-    fxCtx.globalAlpha = 1;
-    if (fxParticles.length === 0) fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
   }
 
   setCarDirt(playerRig, sim.player.dirt, currentTheme);
@@ -2111,38 +2115,61 @@ function animate(now) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
-    // Draw live circular green Tire Air ring + cyan hose over the zoomed-in hubcap
+    // Draw live circular Tire Air ring + smooth curved air hose (cleanly cleared every frame)
     if (fxCtx && activeGarageTab === 'air' && playerRig.wheels?.fr) {
+      fxDirty = true;
       camera.updateMatrixWorld();
-      const wp = new THREE.Vector3();
-      playerRig.wheels.fr.getWorldPosition(wp);
-      wp.project(camera);
-      const sx = (wp.x * 0.5 + 0.5) * w;
-      const sy = (-wp.y * 0.5 + 0.5) * h;
-      const radius = Math.min(w, h) * (isLandMobile ? 0.18 : 0.14);
+      playerRig.wheels.fr.getWorldPosition(_tmpWheelPos);
+      _tmpWheelPos.project(camera);
+      const sx = (_tmpWheelPos.x * 0.5 + 0.5) * w;
+      const sy = (-_tmpWheelPos.y * 0.5 + 0.5) * h;
+      const radius = Math.min(w, h) * (isLandMobile ? 0.17 : 0.135);
+      const nozzleX = sx + radius * 0.72;
+      const nozzleY = sy + radius * 0.52;
+      const hoseEndX = w * 0.5;
+      const hoseEndY = Math.max(sy + radius + 24, rect.top + 6);
+      const ctrlX = nozzleX + (isLandMobile ? 55 : 44);
+      const ctrlY = (nozzleY + hoseEndY) * 0.52;
+
       fxCtx.save();
-      fxCtx.strokeStyle = '#0ea5e9';
-      fxCtx.lineWidth = 7;
+      // Smooth curved hose with subtle outline so it reads like a real toy air hose
       fxCtx.lineCap = 'round';
-      fxCtx.beginPath();
-      fxCtx.moveTo(sx + radius * 0.72, sy + radius * 0.52);
-      fxCtx.lineTo(sx + radius * 1.35, sy + radius * 1.15);
-      fxCtx.lineTo(sx + radius * 1.15, h);
-      fxCtx.stroke();
-      fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+      fxCtx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
       fxCtx.lineWidth = 10;
+      fxCtx.beginPath();
+      fxCtx.moveTo(nozzleX, nozzleY);
+      fxCtx.quadraticCurveTo(ctrlX, ctrlY, hoseEndX, hoseEndY);
+      fxCtx.stroke();
+
+      fxCtx.strokeStyle = '#0ea5e9';
+      fxCtx.lineWidth = 6.5;
+      fxCtx.beginPath();
+      fxCtx.moveTo(nozzleX, nozzleY);
+      fxCtx.quadraticCurveTo(ctrlX, ctrlY, hoseEndX, hoseEndY);
+      fxCtx.stroke();
+
+      // Subtle track ring
+      fxCtx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      fxCtx.lineWidth = 9;
       fxCtx.beginPath();
       fxCtx.arc(sx, sy, radius, 0, Math.PI * 2);
       fxCtx.stroke();
+
+      // Live fill arc (cyan -> vibrant green at 100%)
       fxCtx.strokeStyle = tireAirPct >= 1 ? '#22c55e' : '#38bdf8';
-      fxCtx.lineWidth = 10;
+      fxCtx.lineWidth = 9;
       fxCtx.beginPath();
       fxCtx.arc(sx, sy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.05, tireAirPct));
       fxCtx.stroke();
+
+      // Brass valve nozzle cap
       fxCtx.fillStyle = '#facc15';
+      fxCtx.strokeStyle = '#fff';
+      fxCtx.lineWidth = 2.5;
       fxCtx.beginPath();
-      fxCtx.arc(sx + radius * 0.72, sy + radius * 0.52, 7, 0, Math.PI * 2);
+      fxCtx.arc(nozzleX, nozzleY, 7, 0, Math.PI * 2);
       fxCtx.fill();
+      fxCtx.stroke();
       fxCtx.restore();
     }
   } else if (cameraMode === 'first') {

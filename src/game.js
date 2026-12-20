@@ -162,6 +162,7 @@ function setGarageOpen(open) {
   btnGarage.classList.toggle('active', open);
   // Always show full exterior car while customizing in Garage
   setFirstPersonMode(playerRig, !open && cameraMode === 'first');
+  if (!open) { activeMiniGame = null; isRubbingCar = false; if (mgBar) mgBar.classList.remove('show'); }
   if (open) audio.speak('Welcome to the Garage! Let us build your car!');
 }
 
@@ -186,13 +187,191 @@ btnGarage.addEventListener('click', () => {
 });
 document.getElementById('btn-garage-close').addEventListener('click', () => setGarageOpen(false));
 
-// Paint Swatches
+// === Interactive Garage Mini-Games + 2D Paint Splatter FX ===
+const fxCanvas = document.getElementById('paint-fx-canvas');
+const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+const mgBar = document.getElementById('garage-minigame-bar');
+const mgLabel = document.getElementById('mg-label');
+const mgFill = document.getElementById('mg-fill');
+const mgQuick = document.getElementById('mg-quick');
+const fxParticles = [];
+let carBounceVel = 0;
+let carBounceY = 0;
+let currentPaintHex = PALETTE.playerRed;
+let activeMiniGame = null;
+let mgHideTimer = null;
+
+function resizeFxCanvas() {
+  if (!fxCanvas) return;
+  fxCanvas.width = window.innerWidth;
+  fxCanvas.height = window.innerHeight;
+}
+resizeFxCanvas();
+window.addEventListener('resize', resizeFxCanvas);
+
+function hopCar(strength = 0.24) {
+  carBounceVel = Math.max(carBounceVel, strength);
+}
+
+function spawnSplatter(x, y, colorHex, count = 7) {
+  const css = '#' + colorHex.toString(16).padStart(6, '0');
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 45 + Math.random() * 140;
+    fxParticles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 35,
+      r: 4 + Math.random() * 8,
+      color: i % 3 === 0 ? '#FFF7AE' : css,
+      life: 0.45 + Math.random() * 0.35,
+      maxLife: 0.75,
+    });
+  }
+}
+
+function positionMiniGameBar() {
+  if (!mgBar) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const rect = garageDrawer.getBoundingClientRect();
+  if (w <= 680) {
+    const openH = Math.max(120, rect.top);
+    mgBar.style.left = '50%';
+    mgBar.style.top = Math.max(66, openH - 54) + 'px';
+    mgBar.style.transform = 'translateX(-50%)';
+  } else {
+    const openW = Math.max(200, rect.left);
+    mgBar.style.left = Math.round(openW * 0.5) + 'px';
+    mgBar.style.top = (h - 62) + 'px';
+    mgBar.style.transform = 'translateX(-50%)';
+  }
+}
+
+function showMiniGameBar(text, pct, colorHex, showQuick = true) {
+  if (!mgBar) return;
+  clearTimeout(mgHideTimer);
+  mgLabel.textContent = text;
+  mgFill.style.width = Math.round(pct * 100) + '%';
+  mgFill.style.background = '#' + colorHex.toString(16).padStart(6, '0');
+  mgQuick.style.display = showQuick ? '' : 'none';
+  positionMiniGameBar();
+  mgBar.classList.add('show');
+}
+
+function finishMiniGameBanner(text, colorHex) {
+  showMiniGameBar(text, 1, colorHex, false);
+  clearTimeout(mgHideTimer);
+  mgHideTimer = setTimeout(() => { if (mgBar) mgBar.classList.remove('show'); }, 1500);
+}
+
+function lerpHex(fromHex, toHex, t) {
+  const c1 = new THREE.Color(fromHex);
+  const c2 = new THREE.Color(toHex);
+  return c1.lerp(c2, Math.max(0, Math.min(1, t))).getHex();
+}
+
+function completeActiveMiniGame(cx, cy) {
+  if (!activeMiniGame) return;
+  const mg = activeMiniGame;
+  activeMiniGame = null;
+  if (mg.type === 'paint') {
+    currentPaintHex = mg.targetHex;
+    setCarPaint(playerRig, mg.targetHex);
+    audio.playStarChime(5);
+    hopCar(0.32);
+    spawnSplatter(cx, cy, mg.targetHex, 22);
+    finishMiniGameBanner(`✨ ${mg.colorName} Fresh Paint!`, mg.targetHex);
+  } else if (mg.type === 'wheel') {
+    applyTuning(sim, { wheelSize: mg.wheelSize });
+    setCarWheelSize(playerRig, mg.wheelSize);
+    audio.playStarChime(4);
+    hopCar(0.36);
+    spawnSplatter(cx, cy, 0xFFD93D, 18);
+    finishMiniGameBanner(`🛞 ${mg.wheelSize.toUpperCase()} Wheels Bolted!`, 0x4CC764);
+  }
+}
+
+if (mgQuick) {
+  mgQuick.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const rect = mgBar.getBoundingClientRect();
+    completeActiveMiniGame(rect.left + rect.width * 0.5, rect.top);
+  });
+}
+
+let isRubbingCar = false;
+let lastRubX = 0, lastRubY = 0, lastStrokeSfx = 0;
+
+function isOverOpenCarArea(clientX, clientY) {
+  if (!garageOpen) return false;
+  const rect = garageDrawer.getBoundingClientRect();
+  if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) return false;
+  return true;
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!garageOpen || !activeMiniGame || !isOverOpenCarArea(e.clientX, e.clientY)) return;
+  audio.unlock();
+  if (activeMiniGame.type === 'paint') {
+    isRubbingCar = true;
+    lastRubX = e.clientX;
+    lastRubY = e.clientY;
+    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + 0.14);
+    setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
+    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 8);
+    audio.playPaintStroke(activeMiniGame.progress);
+    hopCar(0.14);
+    if (activeMiniGame.progress >= 0.99) completeActiveMiniGame(e.clientX, e.clientY);
+    else showMiniGameBar(`🎨 Rub the car! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, activeMiniGame.targetHex, true);
+  } else if (activeMiniGame.type === 'wheel') {
+    activeMiniGame.taps += 1;
+    audio.playWrenchClick(activeMiniGame.taps);
+    hopCar(0.24);
+    spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 9);
+    if (activeMiniGame.taps >= 3) {
+      completeActiveMiniGame(e.clientX, e.clientY);
+    } else {
+      showMiniGameBar(`🔧 Tap car to bolt! (${activeMiniGame.taps}/3)`, activeMiniGame.taps / 3, 0x4CC764, true);
+    }
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isRubbingCar || !garageOpen || !activeMiniGame || activeMiniGame.type !== 'paint') return;
+  const dist = Math.hypot(e.clientX - lastRubX, e.clientY - lastRubY);
+  if (dist < 14) return;
+  lastRubX = e.clientX;
+  lastRubY = e.clientY;
+  activeMiniGame.progress = Math.min(1, activeMiniGame.progress + Math.min(0.14, dist / 420));
+  setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
+  spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 5);
+  const now = performance.now();
+  if (now - lastStrokeSfx > 115) {
+    audio.playPaintStroke(activeMiniGame.progress);
+    hopCar(0.10);
+    lastStrokeSfx = now;
+  }
+  if (activeMiniGame.progress >= 0.99) {
+    isRubbingCar = false;
+    completeActiveMiniGame(e.clientX, e.clientY);
+  } else {
+    showMiniGameBar(`🎨 Rub the car! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, activeMiniGame.targetHex, true);
+  }
+});
+window.addEventListener('pointerup', () => { isRubbingCar = false; });
+window.addEventListener('pointercancel', () => { isRubbingCar = false; });
+
+// Paint Swatches -> Start Finger-Rub Paint Mini-Game!
 function selectPaint(paintKey, colorName, noteHtml, spoken) {
   const hex = PALETTE[paintKey];
   if (hex == null) return;
-  setCarPaint(playerRig, hex);
   document.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.paint === paintKey));
-  setSteamNote(noteHtml || `Color word: <strong>${colorName}</strong>!`, spoken || `${colorName} car!`);
+  setSteamNote(noteHtml || `Color word: <strong>${colorName}</strong> — rub the car to paint!`, spoken || `${colorName} car!`);
+  activeMiniGame = { type: 'paint', fromHex: currentPaintHex, targetHex: hex, colorName, progress: 0.08 };
+  setCarPaint(playerRig, lerpHex(currentPaintHex, hex, 0.08));
+  audio.playPaintStroke(0.1);
+  showMiniGameBar('🎨 Rub the car! 8%', 0.08, hex, true);
 }
 document.querySelectorAll('.swatch').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -225,9 +404,10 @@ document.querySelectorAll('#wheel-row .choice-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
     const sz = btn.dataset.wheel;
-    applyTuning(sim, { wheelSize: sz });
-    setCarWheelSize(playerRig, sz);
     document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    activeMiniGame = { type: 'wheel', wheelSize: sz, taps: 0 };
+    audio.playWrenchClick(0);
+    showMiniGameBar('🔧 Tap car to bolt! (0/3)', 0, 0x4CC764, true);
     const info = WHEEL_NOTES[sz];
     if (info) { setSteamNote(info.note, info.speech); recordSkill(`Wheel Physics (${sz})`); }
   });
@@ -245,6 +425,9 @@ document.querySelectorAll('#speed-row .choice-btn').forEach((btn) => {
     const tier = Number(btn.dataset.speed);
     applyTuning(sim, { engineTier: tier });
     document.querySelectorAll('#speed-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    audio.playGasRev(0.55 + tier * 0.28);
+    hopCar(0.18 + tier * 0.06);
+    spawnExhaustPuff(3);
     const info = SPEED_NOTES[tier];
     if (info) setSteamNote(info.note, info.speech);
   });
@@ -263,6 +446,8 @@ document.querySelectorAll('#decal-row .choice-btn').forEach((btn) => {
     audio.unlock();
     const d = btn.dataset.decal;
     setCarDecal(playerRig, world.decals[d]);
+    audio.playPopStamp();
+    hopCar(0.22);
     document.querySelectorAll('#decal-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const info = DECAL_NOTES[d];
     if (info) setSteamNote(info.note, info.speech);
@@ -286,6 +471,8 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((btn) => {
     audio.unlock();
     const id = btn.dataset.topper;
     mountedTopper = await mountCharacter(playerRig, id);
+    audio.playPopStamp();
+    hopCar(0.22);
     setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
     document.querySelectorAll('#topper-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const name = id === 'none' ? 'No topper' : id.replace('_', ' ');
@@ -325,8 +512,15 @@ function bindPedal(id, onDown, onUp) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('pointerleave', up);
 }
-bindPedal('btn-gas', () => { touchGas = 1; }, () => { touchGas = 0; });
-bindPedal('btn-brake', () => { touchBrake = 1; }, () => { touchBrake = 0; });
+bindPedal('btn-gas', () => {
+  touchGas = 1;
+  audio.playGasRev(1.0);
+  spawnExhaustPuff(2);
+}, () => { touchGas = 0; });
+bindPedal('btn-brake', () => {
+  touchBrake = 1;
+  audio.playBrakeSound(sim.player.speed);
+}, () => { touchBrake = 0; });
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
@@ -345,6 +539,8 @@ btnGuide.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') { audio.unlock(); audio.playHorn(); }
+  if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !e.repeat) { audio.playGasRev(1.0); spawnExhaustPuff(2); }
+  if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) { audio.playBrakeSound(sim.player.speed); }
   if (e.code === 'KeyG') btnGuide.click();
   if (e.code === 'KeyV') btnCam.click();
 });
@@ -499,6 +695,26 @@ function updateInput() {
   }
 }
 
+// Lightweight 3D cartoon exhaust puffs when pressing Gas or revving in Garage
+const exhaustPuffs = [];
+const puffGeo = new THREE.SphereGeometry(0.18, 8, 8);
+const puffMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 1, transparent: true, opacity: 0.78 });
+function spawnExhaustPuff(count = 1) {
+  const fx = -Math.sin(sim.player.heading);
+  const fz = -Math.cos(sim.player.heading);
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(puffGeo, puffMat.clone());
+    m.position.set(
+      sim.player.x - fx * 1.85 + (Math.random() - 0.5) * 0.3,
+      0.34 + Math.random() * 0.14,
+      sim.player.z - fz * 1.85 + (Math.random() - 0.5) * 0.3
+    );
+    scene.add(m);
+    exhaustPuffs.push({ mesh: m, vy: 0.7 + Math.random() * 0.5, life: 0.55, maxLife: 0.55 });
+  }
+}
+let gasPuffAccum = 0;
+
 function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -521,6 +737,49 @@ function animate(now) {
   // Sync Player Car
   playerRig.root.position.set(sim.player.x, 0, sim.player.z);
   playerRig.root.rotation.y = sim.player.heading;
+  carBounceY += carBounceVel * dt * 8;
+  carBounceVel -= carBounceY * dt * 28;
+  carBounceVel *= Math.exp(-7 * dt);
+  if (Math.abs(carBounceY) < 0.002 && Math.abs(carBounceVel) < 0.002) { carBounceY = 0; carBounceVel = 0; }
+
+  if (!garageOpen && input.throttle > 0.1) {
+    gasPuffAccum += dt;
+    if (gasPuffAccum > 0.14) { gasPuffAccum = 0; spawnExhaustPuff(1); }
+  }
+  for (let i = exhaustPuffs.length - 1; i >= 0; i--) {
+    const pf = exhaustPuffs[i];
+    pf.life -= dt;
+    if (pf.life <= 0) {
+      scene.remove(pf.mesh);
+      pf.mesh.material.dispose();
+      exhaustPuffs.splice(i, 1);
+    } else {
+      const k = 1 - pf.life / pf.maxLife;
+      pf.mesh.position.y += pf.vy * dt;
+      pf.mesh.scale.setScalar(1 + k * 1.9);
+      pf.mesh.material.opacity = (1 - k) * 0.72;
+    }
+  }
+
+  if (fxCtx && fxCanvas && fxParticles.length > 0) {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const pt = fxParticles[i];
+      pt.life -= dt;
+      if (pt.life <= 0) { fxParticles.splice(i, 1); continue; }
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 260 * dt;
+      fxCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      fxCtx.fillStyle = pt.color;
+      fxCtx.beginPath();
+      fxCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    if (fxParticles.length === 0) fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  }
+
   updateCarRig(playerRig, {
     wheelSpin: sim.player.wheelSpin,
     steer: sim.player.steer,
@@ -529,6 +788,9 @@ function animate(now) {
     dashTurnSignal: sim.guideEnabled ? sim.guide.turnSignal : 'none',
     dashBlinkOn: sim.guide.blinkOn,
     time: sim.time,
+    throttle: garageOpen ? 0 : input.throttle,
+    brake: garageOpen ? 0 : input.brake,
+    bounce: carBounceY,
   });
 
   // Sync Guide Car

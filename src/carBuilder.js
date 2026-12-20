@@ -209,6 +209,9 @@ export function bindCarRig(root, baseWheelR = 0.38) {
     dashBlinkL: dashBlink.l,
     dashBlinkR: dashBlink.r,
     wheels,
+    taillights: [find('taillight_l'), find('taillight_r')].filter(Boolean),
+    pitchCur: 0,
+    bounceCur: 0,
     blinkers: {
       fl: find('blinker_fl'),
       fr: find('blinker_fr'),
@@ -289,7 +292,7 @@ export function attachGuideTurnArrows(rig, texLeft, texRight) {
   rig.turnSprites = { left, right };
 }
 
-export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none', blinkOn = false, dashTurnSignal = 'none', dashBlinkOn = false, time = 0 }) {
+export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none', blinkOn = false, dashTurnSignal = 'none', dashBlinkOn = false, time = 0, throttle = 0, brake = 0, bounce = 0 }) {
   const steerRad = -steer * 0.45;
   if (rig.wheels.fl) {
     rig.wheels.fl.rotation.y = steerRad;
@@ -304,6 +307,26 @@ export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none
 
   if (rig.dashWheel) {
     rig.dashWheel.rotation.z = -steer * 1.15;
+  }
+
+  // Physical action & reaction: rear-squat on Gas, nose-dip + bright red brake lights on Brake, bouncy hop in Garage!
+  if (rig.chassisGroup) {
+    const targetPitch = (brake > 0.05 ? 0.068 : 0) - (throttle > 0.05 ? 0.052 : 0);
+    rig.pitchCur = (rig.pitchCur || 0) + (targetPitch - (rig.pitchCur || 0)) * 0.18;
+    rig.chassisGroup.rotation.x = rig.pitchCur;
+    const baseY = rig.chassisBaseY != null ? rig.chassisBaseY : (rig.chassisBaseY = rig.chassisGroup.position.y);
+    rig.chassisGroup.position.y = baseY + bounce;
+  }
+  if (rig.taillights && rig.taillights.length) {
+    const braking = brake > 0.05;
+    for (const tl of rig.taillights) {
+      tl.traverse((o) => {
+        if (o.isMesh && o.material && "emissiveIntensity" in o.material) {
+          if (o.material.emissive) o.material.emissive.setHex(0xFF1A1A);
+          o.material.emissiveIntensity = braking ? 3.2 : 0.15;
+        }
+      });
+    }
   }
 
   const setLamp = (lamp, on) => {

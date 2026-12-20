@@ -257,6 +257,31 @@
       .horn-mini img { width: 44px; height: 44px; }
       .mode-pill { font-size: 12px; padding: 6px 12px; }
     }
+    #paint-fx-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 22;
+    }
+    #garage-minigame-bar {
+      position: fixed; z-index: 26; display: none; align-items: center; gap: 10px;
+      background: rgba(255, 253, 244, 0.96); border: 4px solid #FFD93D;
+      border-radius: 999px; padding: 8px 14px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22); pointer-events: auto;
+      font-weight: 900; color: #3D342E; font-size: 15px;
+      max-width: min(360px, 86vw);
+    }
+    #garage-minigame-bar.show { display: flex; }
+    .mg-progress-wrap {
+      width: 78px; height: 12px; border-radius: 999px;
+      background: rgba(61,52,46,0.14); overflow: hidden; flex-shrink: 0;
+    }
+    .mg-progress-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: #FF595E; transition: width 0.08s linear;
+    }
+    .mg-quick-btn {
+      border: none; background: #FFF0B3; border-radius: 999px;
+      padding: 4px 9px; font-size: 14px; font-weight: 900; cursor: pointer;
+    }
   </style>
   <script type="importmap">
     {
@@ -269,6 +294,12 @@
 </head>
 <body>
   <div id="canvas-wrap"></div>
+  <canvas id="paint-fx-canvas"></canvas>
+  <div id="garage-minigame-bar">
+    <span id="mg-label">🎨 Rub the car!</span>
+    <div class="mg-progress-wrap"><div id="mg-fill" class="mg-progress-fill"></div></div>
+    <button id="mg-quick" class="mg-quick-btn" title="Splash now">🪣</button>
+  </div>
 
   <div id="turn-banner">
     <img id="turn-banner-img" src="./art/textures/turn_arrow_left.png" alt="Turn" />
@@ -429,6 +460,6 @@
   </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=7"></script>
+  <script type="module" src="./src/game.js?v=8"></script>
 </body>
 </html>

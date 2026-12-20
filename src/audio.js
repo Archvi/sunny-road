@@ -12,13 +12,16 @@ const BGM_MELODY = [
 
 export function createAudio() {
   let ctx = null;
-  let muted = true;
+  let muted = false;
   let currentTheme = 'countryside';
 
   // Continuous sound nodes (created lazily on unlock)
   let masterGain = null;
   let engineOsc1 = null;
   let engineOsc2 = null;
+  let engineFilter = null;
+  let brakeHissGain = null;
+  let sharedNoiseBuf = null;
   let engineGain = null;
   let offroadGain = null;
   let ambGain = null;
@@ -44,7 +47,8 @@ export function createAudio() {
     // 1. Dynamic toy car engine (warm filtered triangle + sub sine)
     const engFilter = ctx.createBiquadFilter();
     engFilter.type = 'lowpass';
-    engFilter.frequency.value = 340;
+    engFilter.frequency.value = 360;
+    engineFilter = engFilter;
     engineGain = ctx.createGain();
     engineGain.gain.value = 0.0;
 
@@ -63,6 +67,19 @@ export function createAudio() {
 
     // 2. Soft off-road grass/sand rustle
     const noiseBuf = makeNoiseBuffer(ctx, 2);
+    sharedNoiseBuf = noiseBuf;
+    // 2b. Soft continuous brake pad hiss while braking at speed
+    const brkSrc = ctx.createBufferSource();
+    brkSrc.buffer = noiseBuf;
+    brkSrc.loop = true;
+    const brkFilter = ctx.createBiquadFilter();
+    brkFilter.type = 'bandpass';
+    brkFilter.frequency.value = 1600;
+    brkFilter.Q.value = 2.4;
+    brakeHissGain = ctx.createGain();
+    brakeHissGain.gain.value = 0.0;
+    brkSrc.connect(brkFilter).connect(brakeHissGain).connect(masterGain);
+    brkSrc.start();
     const offSrc = ctx.createBufferSource();
     offSrc.buffer = noiseBuf;
     offSrc.loop = true;
@@ -194,15 +211,167 @@ export function createAudio() {
     }
   }
 
-  function updateDriving(speed = 0, onRoad = true, throttle = 0) {
+  function updateDriving(speed = 0, onRoad = true, throttle = 0, brake = 0) {
     if (!ctx || !engineOsc1 || !engineGain || !offroadGain) return;
     const now = ctx.currentTime;
     const norm = Math.min(1, Math.max(0, speed / 14));
-    const baseHz = 52 + norm * 78 + throttle * 14;
-    engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.08);
-    engineOsc2.frequency.setTargetAtTime(baseHz * 2.01, now, 0.08);
-    engineGain.gain.setTargetAtTime(muted ? 0 : (0.028 + norm * 0.055), now, 0.09);
-    offroadGain.gain.setTargetAtTime((!muted && !onRoad && speed > 1.0) ? 0.045 : 0.0, now, 0.08);
+    const baseHz = 54 + norm * 88 + throttle * 32 - brake * 10;
+    engineOsc1.frequency.setTargetAtTime(Math.max(42, baseHz), now, 0.07);
+    engineOsc2.frequency.setTargetAtTime(Math.max(84, baseHz * 2.01), now, 0.07);
+    if (engineFilter) {
+      engineFilter.frequency.setTargetAtTime(320 + norm * 380 + throttle * 460, now, 0.08);
+    }
+    engineGain.gain.setTargetAtTime(muted ? 0 : (0.035 + norm * 0.065 + throttle * 0.055), now, 0.07);
+    offroadGain.gain.setTargetAtTime((!muted && !onRoad && speed > 1.0) ? 0.05 : 0.0, now, 0.08);
+    if (brakeHissGain) {
+      const hiss = (!muted && brake > 0.1 && speed > 0.8) ? Math.min(0.065, 0.02 + norm * 0.045) : 0.0;
+      brakeHissGain.gain.setTargetAtTime(hiss, now, 0.05);
+    }
+  }
+
+  // Real-world accelerator rev-up sound (multi-harmonic engine surge + air intake whoosh)
+  function playGasRev(strength = 1.0) {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const s = Math.max(0.4, Math.min(1.5, strength));
+    const flt = ctx.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(280, now);
+    flt.frequency.exponentialRampToValueAtTime(980 * s, now + 0.14);
+    flt.frequency.exponentialRampToValueAtTime(380, now + 0.44);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.18 * Math.min(1.2, s), now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    flt.connect(g).connect(masterGain);
+
+    for (const [type, mult] of [["sawtooth", 1], ["triangle", 2.01]]) {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(68 * mult, now);
+      osc.frequency.exponentialRampToValueAtTime(165 * s * mult, now + 0.16);
+      osc.frequency.exponentialRampToValueAtTime(92 * mult, now + 0.45);
+      osc.connect(flt);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    }
+    if (sharedNoiseBuf) {
+      const n = ctx.createBufferSource();
+      n.buffer = sharedNoiseBuf;
+      const nf = ctx.createBiquadFilter();
+      nf.type = "bandpass";
+      nf.frequency.setValueAtTime(700, now);
+      nf.frequency.exponentialRampToValueAtTime(1800, now + 0.14);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      n.connect(nf).connect(ng).connect(masterGain);
+      n.start(now);
+      n.stop(now + 0.26);
+    }
+  }
+
+  // Real-world brake pedal press: hydraulic thump + soft tire/pad brake hiss
+  function playBrakeSound(speed = 6) {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    // Pedal mechanical thump
+    const th = ctx.createOscillator();
+    const thg = ctx.createGain();
+    th.type = "sine";
+    th.frequency.setValueAtTime(125, now);
+    th.frequency.exponentialRampToValueAtTime(46, now + 0.12);
+    thg.gain.setValueAtTime(0.18, now);
+    thg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    th.connect(thg).connect(masterGain);
+    th.start(now);
+    th.stop(now + 0.16);
+
+    // Tire/pad brake hiss-squeak scaled by speed
+    if (sharedNoiseBuf && speed > 0.6) {
+      const n = ctx.createBufferSource();
+      n.buffer = sharedNoiseBuf;
+      const nf = ctx.createBiquadFilter();
+      nf.type = "bandpass";
+      nf.Q.value = 3.2;
+      nf.frequency.setValueAtTime(2100, now);
+      nf.frequency.exponentialRampToValueAtTime(850, now + 0.28);
+      const ng = ctx.createGain();
+      const vol = Math.min(0.12, 0.03 + (speed / 14) * 0.09);
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.exponentialRampToValueAtTime(vol, now + 0.03);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      n.connect(nf).connect(ng).connect(masterGain);
+      n.start(now);
+      n.stop(now + 0.32);
+    }
+  }
+
+  // Real-world paint brush / spray swoosh for Garage Finger-Paint mini-game
+  function playPaintStroke(progress = 0.5) {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain || !sharedNoiseBuf) return;
+    const now = ctx.currentTime;
+    const n = ctx.createBufferSource();
+    n.buffer = sharedNoiseBuf;
+    const nf = ctx.createBiquadFilter();
+    nf.type = "bandpass";
+    nf.Q.value = 1.8;
+    const startF = 1100 + progress * 900;
+    nf.frequency.setValueAtTime(startF, now);
+    nf.frequency.exponentialRampToValueAtTime(startF * 1.45, now + 0.10);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.exponentialRampToValueAtTime(0.075, now + 0.025);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    n.connect(nf).connect(ng).connect(masterGain);
+    n.start(now);
+    n.stop(now + 0.14);
+  }
+
+  // Real-world socket wrench ratchet click for Wheel Bolt mini-game
+  function playWrenchClick(step = 1) {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const base = 620 + step * 140;
+    [0, 0.055].forEach((dt, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(base * (i ? 1.25 : 1), now + dt);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.65, now + dt + 0.04);
+      g.gain.setValueAtTime(0.14, now + dt);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.045);
+      osc.connect(g).connect(masterGain);
+      osc.start(now + dt);
+      osc.stop(now + dt + 0.05);
+    });
+  }
+
+  // Bouncy rubber stamp pop for Stickers & Toppers
+  function playPopStamp() {
+    if (muted) return;
+    unlock();
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(g).connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
   }
 
   // No robotic voice cues — cozy world soundscape only
@@ -288,6 +457,11 @@ export function createAudio() {
     setTheme,
     updateDriving,
     playHorn,
+    playGasRev,
+    playBrakeSound,
+    playPaintStroke,
+    playWrenchClick,
+    playPopStamp,
     playBlinkerTick,
     playStarChime,
     playLapChime,

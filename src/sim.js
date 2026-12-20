@@ -28,7 +28,7 @@ export const DEFAULT_CONFIG = {
   guideMaxLead: 24.0,
   guideTurnThreshold: 0.28,
   guideAssistStrength: 0.95,
-  activeSteerYield: 0.85,
+  activeSteerYield: 0.65,
   tiltSmooth: 0.45,
   fairyTriggerSec: 1.2,
   fairyTriggerLat: 6.0,

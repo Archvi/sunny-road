@@ -166,8 +166,16 @@ export async function mountCharacter(carRig, id) {
     obj = def.build();
   }
   if (!obj) return null;
+  let baseY = 0;
+  if (def.slot === 'seat') {
+    // Keep driver body + ears cleanly inside car_player.glb cabin (interior ceiling y=1.36, seat_anchor y=0.72)
+    const scale = id === 'driver_bunny' ? 0.74 : 0.82;
+    baseY = -0.14;
+    obj.scale.setScalar(scale);
+    obj.position.set(0, baseY, 0.06);
+  }
   anchor.add(obj);
-  return { id, obj, slot: def.slot, cheerTimer: 0 };
+  return { id, obj, slot: def.slot, baseY, cheerTimer: 0 };
 }
 
 export function updateMountedCharacter(mounted, { steer = 0, speed = 0, time = 0, dt = 1 / 60, cheer = false }) {
@@ -187,8 +195,9 @@ export function updateMountedCharacter(mounted, { steer = 0, speed = 0, time = 0
   }
 
   if (mounted.slot === 'seat') {
-    const bounceAmp = mounted.cheerTimer > 0 ? 0.08 : 0.02 + Math.min(0.025, speed * 0.002);
-    mounted.obj.position.y = Math.abs(Math.sin(time * (mounted.cheerTimer > 0 ? 14 : 6))) * bounceAmp;
-    mounted.obj.rotation.z = -steer * 0.20;
+    const baseY = mounted.baseY ?? -0.14;
+    const bounceAmp = mounted.cheerTimer > 0 ? 0.038 : 0.012 + Math.min(0.016, speed * 0.0014);
+    mounted.obj.position.y = baseY + Math.abs(Math.sin(time * (mounted.cheerTimer > 0 ? 14 : 6))) * bounceAmp;
+    mounted.obj.rotation.z = -steer * 0.16;
   }
 }

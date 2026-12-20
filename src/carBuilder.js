@@ -52,11 +52,21 @@ function makeLamp(color, emissive, size, name) {
 function ensureHoodDecal(root) {
   let decal = root.getObjectByName('hood_decal');
   if (decal) return decal;
-  const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-  decal = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), mat);
+  const mat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    side: THREE.DoubleSide,
+  });
+  decal = new THREE.Mesh(new THREE.PlaneGeometry(0.70, 0.70), mat);
   decal.name = 'hood_decal';
+  decal.renderOrder = 4;
   decal.rotation.x = -Math.PI / 2;
-  decal.position.set(0, 0.96, -0.98);
+  // car_player.glb body_paint top hood sits at y=1.01, z in [-1.57, -0.84]
+  decal.position.set(0, 1.028, -1.18);
   const host = root.getObjectByName('chassis_group') || root;
   host.add(decal);
   return decal;
@@ -204,21 +214,21 @@ function ensureMudSplatters(root, chassisGroup) {
   group.name = 'mud_splatters';
   // 14 chunky cartoon splat spots across hood, doors, fenders & rear bumper
   const spots = [
-    // [x, y, z, rx, ry, rz, scale, threshold]
-    [ 0.00, 0.94, -1.05, 0, 0, 0, [0.34, 0.06, 0.28], 0.08],
-    [-0.42, 0.92, -0.82, 0, 0.3, 0.12, [0.26, 0.06, 0.22], 0.15],
-    [ 0.45, 0.91, -0.95, 0, -0.2, -0.1, [0.24, 0.06, 0.20], 0.22],
-    [-0.86, 0.56, -0.55, 0, 0, 1.45, [0.24, 0.06, 0.30], 0.18],
-    [ 0.86, 0.56, -0.45, 0, 0, -1.45, [0.24, 0.06, 0.28], 0.25],
-    [-0.87, 0.54,  0.22, 0, 0, 1.48, [0.26, 0.06, 0.34], 0.32],
-    [ 0.87, 0.54,  0.30, 0, 0, -1.48, [0.26, 0.06, 0.32], 0.38],
-    [-0.84, 0.52,  0.88, 0, 0, 1.45, [0.22, 0.06, 0.26], 0.46],
-    [ 0.84, 0.52,  0.82, 0, 0, -1.45, [0.22, 0.06, 0.26], 0.52],
-    [ 0.18, 0.93, -0.62, 0, 0.5, 0, [0.22, 0.05, 0.18], 0.58],
-    [-0.28, 0.93, -1.25, 0, -0.4, 0.08, [0.20, 0.05, 0.18], 0.64],
-    [ 0.00, 0.68,  1.42, 1.45, 0, 0, [0.32, 0.06, 0.22], 0.70],
-    [-0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.76],
-    [ 0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.82],
+    // [x, y, z, rx, ry, rz, scale, threshold] — aligned cleanly outside car_player.glb (x=±0.88, y=1.01, z=[-1.57..1.55])
+    [ 0.00, 1.024, -1.08, 0, 0, 0, [0.30, 0.06, 0.26], 0.08],
+    [-0.44, 1.024, -0.96, 0, 0.3, 0.12, [0.24, 0.06, 0.20], 0.15],
+    [ 0.46, 1.024, -1.04, 0, -0.2, -0.1, [0.24, 0.06, 0.20], 0.22],
+    [-0.895, 0.58, -0.55, 0, 0, 1.45, [0.24, 0.06, 0.30], 0.18],
+    [ 0.895, 0.58, -0.45, 0, 0, -1.45, [0.24, 0.06, 0.28], 0.25],
+    [-0.895, 0.56,  0.22, 0, 0, 1.48, [0.26, 0.06, 0.34], 0.32],
+    [ 0.895, 0.56,  0.30, 0, 0, -1.48, [0.26, 0.06, 0.32], 0.38],
+    [-0.895, 0.54,  0.88, 0, 0, 1.45, [0.22, 0.06, 0.26], 0.46],
+    [ 0.895, 0.54,  0.82, 0, 0, -1.45, [0.22, 0.06, 0.26], 0.52],
+    [ 0.32, 1.024, -1.32, 0, 0.5, 0, [0.20, 0.05, 0.18], 0.58],
+    [-0.32, 1.024, -1.34, 0, -0.4, 0.08, [0.20, 0.05, 0.18], 0.64],
+    [ 0.00, 0.68,  1.568, 1.45, 0, 0, [0.30, 0.06, 0.22], 0.70],
+    [-0.45, 0.66,  1.568, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.76],
+    [ 0.45, 0.66,  1.568, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.82],
   ];
   const planeGeo = new THREE.PlaneGeometry(1, 1);
   spots.forEach((s, idx) => {

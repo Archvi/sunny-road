@@ -1,496 +1,237 @@
-// Zero-dependency cozy Web Audio world soundscape (no robotic TTS voice cues).
-// Starts muted by default; tapping 🔇 → 🔊 brings the whole world alive:
-// - Dynamic toy car engine purr (pitch glides with speed) + soft grass rustle off-road
-// - Gentle marimba/kalimba background music loop
-// - Per-theme living scene ambience (countryside birds, city hum, beach waves, dino valley)
+// Real CC0 sample-based Web Audio soundscape (12 normalized .mp3 clips, ~220 KB total).
+// Sound starts ON on first user tap (muted = false); parents can mute anytime via 🔊.
 
-const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-const BGM_MELODY = [
-  523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 0,
-  659.25, 783.99, 880.0,  783.99, 659.25, 587.33, 523.25, 0,
-];
+const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
+
+const CLIP_FILES = {
+  engine:  'engine_loop.mp3',
+  horn:    'horn.mp3',
+  brake:   'brake.mp3',
+  bgm:     'bgm_ukulele.mp3',
+  birds:   'amb_birds.mp3',
+  waves:   'amb_waves.mp3',
+  star:    'star.mp3',
+  fairy:   'fairy.mp3',
+  bubble:  'bubble.mp3',
+  brush:   'brush.mp3',
+  wrench:  'wrench.mp3',
+  pop:     'pop.mp3',
+};
 
 export function createAudio() {
   let ctx = null;
   let muted = false;
   let currentTheme = 'countryside';
+  let loadStarted = false;
 
-  // Continuous sound nodes (created lazily on unlock)
+  const buffers = new Map();
+
   let masterGain = null;
-  let engineOsc1 = null;
-  let engineOsc2 = null;
-  let engineFilter = null;
-  let brakeHissGain = null;
-  let sharedNoiseBuf = null;
+  let engineSrc = null;
   let engineGain = null;
-  let offroadGain = null;
-  let ambGain = null;
-  let ambFilter = null;
-  let bgmTimer = null;
-  let ambTimer = null;
-  let bgmStep = 0;
+  let bgmSrc = null;
+  let bgmGain = null;
+  let birdsSrc = null;
+  let birdsGain = null;
+  let wavesSrc = null;
+  let wavesGain = null;
 
-  function makeNoiseBuffer(ac, seconds = 2) {
-    const len = ac.sampleRate * seconds;
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    return buf;
+  let revBoostUntil = 0;
+
+  function ensureContext() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : 0.9;
+      masterGain.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (!loadStarted) {
+      loadStarted = true;
+      preloadAll();
+    }
+    return ctx;
   }
 
-  function startContinuousGraph() {
-    if (!ctx || masterGain) return;
-    masterGain = ctx.createGain();
-    masterGain.gain.value = muted ? 0 : 0.85;
-    masterGain.connect(ctx.destination);
-
-    // 1. Dynamic toy car engine (warm filtered triangle + sub sine)
-    const engFilter = ctx.createBiquadFilter();
-    engFilter.type = 'lowpass';
-    engFilter.frequency.value = 360;
-    engineFilter = engFilter;
-    engineGain = ctx.createGain();
-    engineGain.gain.value = 0.0;
-
-    engineOsc1 = ctx.createOscillator();
-    engineOsc1.type = 'triangle';
-    engineOsc1.frequency.value = 58;
-    engineOsc2 = ctx.createOscillator();
-    engineOsc2.type = 'sine';
-    engineOsc2.frequency.value = 116;
-
-    engineOsc1.connect(engFilter);
-    engineOsc2.connect(engFilter);
-    engFilter.connect(engineGain).connect(masterGain);
-    engineOsc1.start();
-    engineOsc2.start();
-
-    // 2. Soft off-road grass/sand rustle
-    const noiseBuf = makeNoiseBuffer(ctx, 2);
-    sharedNoiseBuf = noiseBuf;
-    // 2b. Soft continuous brake pad hiss while braking at speed
-    const brkSrc = ctx.createBufferSource();
-    brkSrc.buffer = noiseBuf;
-    brkSrc.loop = true;
-    const brkFilter = ctx.createBiquadFilter();
-    brkFilter.type = 'bandpass';
-    brkFilter.frequency.value = 1600;
-    brkFilter.Q.value = 2.4;
-    brakeHissGain = ctx.createGain();
-    brakeHissGain.gain.value = 0.0;
-    brkSrc.connect(brkFilter).connect(brakeHissGain).connect(masterGain);
-    brkSrc.start();
-    const offSrc = ctx.createBufferSource();
-    offSrc.buffer = noiseBuf;
-    offSrc.loop = true;
-    const offFilter = ctx.createBiquadFilter();
-    offFilter.type = 'bandpass';
-    offFilter.frequency.value = 950;
-    offFilter.Q.value = 0.9;
-    offroadGain = ctx.createGain();
-    offroadGain.gain.value = 0.0;
-    offSrc.connect(offFilter).connect(offroadGain).connect(masterGain);
-    offSrc.start();
-
-    // 3. Soft continuous scene bed (wind / ocean waves / distant city / jungle breeze)
-    const ambSrc = ctx.createBufferSource();
-    ambSrc.buffer = noiseBuf;
-    ambSrc.loop = true;
-    ambFilter = ctx.createBiquadFilter();
-    ambFilter.type = 'lowpass';
-    ambFilter.frequency.value = 420;
-    ambGain = ctx.createGain();
-    ambGain.gain.value = 0.025;
-    ambSrc.connect(ambFilter).connect(ambGain).connect(masterGain);
-    ambSrc.start();
-
-    // 4. Gentle kalimba/marimba BG music loop
-    bgmTimer = window.setInterval(() => {
-      if (muted || !ctx || ctx.state !== 'running') return;
-      const freq = BGM_MELODY[bgmStep % BGM_MELODY.length];
-      bgmStep++;
-      if (!freq) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(0.045, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-      osc.connect(g).connect(masterGain);
-      osc.start(now);
-      osc.stop(now + 0.44);
-    }, 460);
-
-    // 5. Living theme scene details (birds, waves, city bells, friendly dino rumbles)
-    ambTimer = window.setInterval(() => {
-      if (muted || !ctx || ctx.state !== 'running') return;
-      const now = ctx.currentTime;
-      if (currentTheme === 'countryside') {
-        // Cheerful bird chirp
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        const base = 1800 + Math.random() * 600;
-        osc.frequency.setValueAtTime(base, now);
-        osc.frequency.exponentialRampToValueAtTime(base * 1.35, now + 0.09);
-        osc.frequency.exponentialRampToValueAtTime(base * 0.95, now + 0.17);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.028, now + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
-        osc.connect(g).connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 0.21);
-      } else if (currentTheme === 'beach') {
-        // Soft rolling ocean wave swell
-        if (ambGain && ambFilter) {
-          ambFilter.frequency.setTargetAtTime(520, now, 0.8);
-          ambGain.gain.setTargetAtTime(0.065, now, 0.9);
-          ambGain.gain.setTargetAtTime(0.02, now + 1.4, 0.9);
-        }
-      } else if (currentTheme === 'city') {
-        // Gentle distant tram bell / city chime
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(987.77, now);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.022, now + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
-        osc.connect(g).connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 0.38);
-      } else if (currentTheme === 'dino') {
-        // Friendly distant low dino rumble
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sawtooth';
-        const f = ctx.createBiquadFilter();
-        f.type = 'lowpass';
-        f.frequency.value = 180;
-        osc.frequency.setValueAtTime(92, now);
-        osc.frequency.exponentialRampToValueAtTime(64, now + 0.65);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.035, now + 0.14);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
-        osc.connect(f).connect(g).connect(masterGain);
-        osc.start(now);
-        osc.stop(now + 0.74);
+  async function preloadAll() {
+    const entries = Object.entries(CLIP_FILES);
+    await Promise.all(entries.map(async ([key, file]) => {
+      try {
+        const url = new URL(file, AUDIO_BASE).href;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const arr = await res.arrayBuffer();
+        if (!ctx) return;
+        const buf = await ctx.decodeAudioData(arr);
+        buffers.set(key, buf);
+        if (key === 'engine') startEngineLoop();
+        if (key === 'bgm') startBgmLoop();
+        if (key === 'birds' || key === 'waves') startAmbienceLoops();
+      } catch {
+        // Ignore single clip load failure so the rest of the game audio keeps working
       }
-    }, 3200);
+    }));
+  }
+
+  function startEngineLoop() {
+    if (!ctx || !masterGain || engineSrc || !buffers.has('engine')) return;
+    engineGain = ctx.createGain();
+    engineGain.gain.value = 0.05;
+    engineSrc = ctx.createBufferSource();
+    engineSrc.buffer = buffers.get('engine');
+    engineSrc.loop = true;
+    engineSrc.playbackRate.value = 0.82;
+    engineSrc.connect(engineGain).connect(masterGain);
+    engineSrc.start();
+  }
+
+  function startBgmLoop() {
+    if (!ctx || !masterGain || bgmSrc || !buffers.has('bgm')) return;
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0.16;
+    bgmSrc = ctx.createBufferSource();
+    bgmSrc.buffer = buffers.get('bgm');
+    bgmSrc.loop = true;
+    bgmSrc.connect(bgmGain).connect(masterGain);
+    bgmSrc.start();
+  }
+
+  function startAmbienceLoops() {
+    if (!ctx || !masterGain) return;
+    if (!birdsSrc && buffers.has('birds')) {
+      birdsGain = ctx.createGain();
+      birdsGain.gain.value = 0.0;
+      birdsSrc = ctx.createBufferSource();
+      birdsSrc.buffer = buffers.get('birds');
+      birdsSrc.loop = true;
+      birdsSrc.connect(birdsGain).connect(masterGain);
+      birdsSrc.start();
+    }
+    if (!wavesSrc && buffers.has('waves')) {
+      wavesGain = ctx.createGain();
+      wavesGain.gain.value = 0.0;
+      wavesSrc = ctx.createBufferSource();
+      wavesSrc.buffer = buffers.get('waves');
+      wavesSrc.loop = true;
+      wavesSrc.connect(wavesGain).connect(masterGain);
+      wavesSrc.start();
+    }
+    applyThemeAmbience();
+  }
+
+  function applyThemeAmbience() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const wavesTarget = currentTheme === 'beach' ? 0.18 : 0.0;
+    const birdsTarget =
+      currentTheme === 'beach' ? 0.04 :
+      currentTheme === 'city' ? 0.04 :
+      0.14;
+    if (wavesGain) wavesGain.gain.setTargetAtTime(wavesTarget, now, 0.35);
+    if (birdsGain) birdsGain.gain.setTargetAtTime(birdsTarget, now, 0.35);
+  }
+
+  function playSample(key, { gain = 0.5, rate = 1.0, delay = 0 } = {}) {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const buf = buffers.get(key);
+    if (!buf) return;
+    const now = ac.currentTime + delay;
+    const src = ac.createBufferSource();
+    const g = ac.createGain();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(Math.max(0.5, Math.min(2.2, rate)), now);
+    g.gain.setValueAtTime(gain, now);
+    src.connect(g).connect(masterGain);
+    src.start(now);
   }
 
   function unlock() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) ctx = new AC();
-    }
-    if (ctx) {
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      startContinuousGraph();
+    ensureContext();
+  }
+
+  function setMuted(m) {
+    muted = Boolean(m);
+    if (!muted) ensureContext();
+    if (ctx && masterGain) {
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.06);
     }
   }
 
-  function setTheme(themeKey) {
-    currentTheme = themeKey || 'countryside';
-    if (!ctx || !ambFilter || !ambGain) return;
+  function setTheme(theme) {
+    currentTheme = theme || 'countryside';
+    applyThemeAmbience();
+  }
+
+  function updateDriving(speed, offroad, throttle = 0, brake = 0) {
+    if (!ctx || !engineSrc || !engineGain) return;
     const now = ctx.currentTime;
-    if (currentTheme === 'beach') {
-      ambFilter.frequency.setTargetAtTime(480, now, 0.3);
-      ambGain.gain.setTargetAtTime(0.04, now, 0.3);
-    } else if (currentTheme === 'city') {
-      ambFilter.frequency.setTargetAtTime(260, now, 0.3);
-      ambGain.gain.setTargetAtTime(0.022, now, 0.3);
-    } else if (currentTheme === 'dino') {
-      ambFilter.frequency.setTargetAtTime(340, now, 0.3);
-      ambGain.gain.setTargetAtTime(0.03, now, 0.3);
-    } else {
-      ambFilter.frequency.setTargetAtTime(400, now, 0.3);
-      ambGain.gain.setTargetAtTime(0.024, now, 0.3);
-    }
+    const sp = Math.max(0, Math.min(1, speed / 20));
+    const thr = Math.max(0, Math.min(1, throttle));
+    const brk = Math.max(0, Math.min(1, brake));
+    const revBoost = now < revBoostUntil ? 0.16 : 0;
+
+    // Smooth real engine pitch & volume glide with speed + throttle
+    const targetRate = 0.78 + sp * 0.62 + thr * 0.16 + revBoost - brk * 0.10;
+    const targetGain = muted ? 0 : (0.06 + sp * 0.14 + thr * 0.09 + revBoost * 0.35 + (offroad ? 0.03 : 0));
+    engineSrc.playbackRate.setTargetAtTime(Math.max(0.65, Math.min(1.75, targetRate)), now, 0.08);
+    engineGain.gain.setTargetAtTime(targetGain, now, 0.09);
   }
-
-  function updateDriving(speed = 0, onRoad = true, throttle = 0, brake = 0) {
-    if (!ctx || !engineOsc1 || !engineGain || !offroadGain) return;
-    const now = ctx.currentTime;
-    const norm = Math.min(1, Math.max(0, speed / 14));
-    const baseHz = 54 + norm * 88 + throttle * 32 - brake * 10;
-    engineOsc1.frequency.setTargetAtTime(Math.max(42, baseHz), now, 0.07);
-    engineOsc2.frequency.setTargetAtTime(Math.max(84, baseHz * 2.01), now, 0.07);
-    if (engineFilter) {
-      engineFilter.frequency.setTargetAtTime(320 + norm * 380 + throttle * 460, now, 0.08);
-    }
-    engineGain.gain.setTargetAtTime(muted ? 0 : (0.035 + norm * 0.065 + throttle * 0.055), now, 0.07);
-    offroadGain.gain.setTargetAtTime((!muted && !onRoad && speed > 1.0) ? 0.05 : 0.0, now, 0.08);
-    if (brakeHissGain) {
-      const hiss = (!muted && brake > 0.1 && speed > 0.8) ? Math.min(0.065, 0.02 + norm * 0.045) : 0.0;
-      brakeHissGain.gain.setTargetAtTime(hiss, now, 0.05);
-    }
-  }
-
-  // Real-world accelerator rev-up sound (multi-harmonic engine surge + air intake whoosh)
-  function playGasRev(strength = 1.0) {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const s = Math.max(0.4, Math.min(1.5, strength));
-    const flt = ctx.createBiquadFilter();
-    flt.type = "lowpass";
-    flt.frequency.setValueAtTime(280, now);
-    flt.frequency.exponentialRampToValueAtTime(980 * s, now + 0.14);
-    flt.frequency.exponentialRampToValueAtTime(380, now + 0.44);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.exponentialRampToValueAtTime(0.18 * Math.min(1.2, s), now + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
-    flt.connect(g).connect(masterGain);
-
-    for (const [type, mult] of [["sawtooth", 1], ["triangle", 2.01]]) {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(68 * mult, now);
-      osc.frequency.exponentialRampToValueAtTime(165 * s * mult, now + 0.16);
-      osc.frequency.exponentialRampToValueAtTime(92 * mult, now + 0.45);
-      osc.connect(flt);
-      osc.start(now);
-      osc.stop(now + 0.48);
-    }
-    if (sharedNoiseBuf) {
-      const n = ctx.createBufferSource();
-      n.buffer = sharedNoiseBuf;
-      const nf = ctx.createBiquadFilter();
-      nf.type = "bandpass";
-      nf.frequency.setValueAtTime(700, now);
-      nf.frequency.exponentialRampToValueAtTime(1800, now + 0.14);
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.001, now);
-      ng.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      n.connect(nf).connect(ng).connect(masterGain);
-      n.start(now);
-      n.stop(now + 0.26);
-    }
-  }
-
-  // Real-world brake pedal press: hydraulic thump + soft tire/pad brake hiss
-  function playBrakeSound(speed = 6) {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    // Pedal mechanical thump
-    const th = ctx.createOscillator();
-    const thg = ctx.createGain();
-    th.type = "sine";
-    th.frequency.setValueAtTime(125, now);
-    th.frequency.exponentialRampToValueAtTime(46, now + 0.12);
-    thg.gain.setValueAtTime(0.18, now);
-    thg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    th.connect(thg).connect(masterGain);
-    th.start(now);
-    th.stop(now + 0.16);
-
-    // Tire/pad brake hiss-squeak scaled by speed
-    if (sharedNoiseBuf && speed > 0.6) {
-      const n = ctx.createBufferSource();
-      n.buffer = sharedNoiseBuf;
-      const nf = ctx.createBiquadFilter();
-      nf.type = "bandpass";
-      nf.Q.value = 3.2;
-      nf.frequency.setValueAtTime(2100, now);
-      nf.frequency.exponentialRampToValueAtTime(850, now + 0.28);
-      const ng = ctx.createGain();
-      const vol = Math.min(0.12, 0.03 + (speed / 14) * 0.09);
-      ng.gain.setValueAtTime(0.001, now);
-      ng.gain.exponentialRampToValueAtTime(vol, now + 0.03);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
-      n.connect(nf).connect(ng).connect(masterGain);
-      n.start(now);
-      n.stop(now + 0.32);
-    }
-  }
-
-  // Real-world paint brush / spray swoosh for Garage Finger-Paint mini-game
-  function playPaintStroke(progress = 0.5) {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain || !sharedNoiseBuf) return;
-    const now = ctx.currentTime;
-    const n = ctx.createBufferSource();
-    n.buffer = sharedNoiseBuf;
-    const nf = ctx.createBiquadFilter();
-    nf.type = "bandpass";
-    nf.Q.value = 1.8;
-    const startF = 1100 + progress * 900;
-    nf.frequency.setValueAtTime(startF, now);
-    nf.frequency.exponentialRampToValueAtTime(startF * 1.45, now + 0.10);
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.001, now);
-    ng.gain.exponentialRampToValueAtTime(0.075, now + 0.025);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-    n.connect(nf).connect(ng).connect(masterGain);
-    n.start(now);
-    n.stop(now + 0.14);
-  }
-
-  // Real-world socket wrench ratchet click for Wheel Bolt mini-game
-  function playWrenchClick(step = 1) {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const base = 620 + step * 140;
-    [0, 0.055].forEach((dt, i) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(base * (i ? 1.25 : 1), now + dt);
-      osc.frequency.exponentialRampToValueAtTime(base * 0.65, now + dt + 0.04);
-      g.gain.setValueAtTime(0.14, now + dt);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.045);
-      osc.connect(g).connect(masterGain);
-      osc.start(now + dt);
-      osc.stop(now + dt + 0.05);
-    });
-  }
-
-  // Bouncy rubber stamp pop for Stickers & Toppers
-  function playPopStamp() {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(260, now);
-    osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
-    g.gain.setValueAtTime(0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.connect(g).connect(masterGain);
-    osc.start(now);
-    osc.stop(now + 0.15);
-  }
-
-  // No robotic voice cues — cozy world soundscape only
-  function speak() {}
 
   function playHorn() {
-    if (muted || !ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    for (const freq of [440, 554.37]) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      osc.connect(gain).connect(masterGain);
-      osc.start(now);
-      osc.stop(now + 0.30);
-    }
+    playSample('horn', { gain: 0.52, rate: 0.98 + Math.random() * 0.05 });
   }
 
-  function playBlinkerTick(high = true) {
-    if (muted || !ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(high ? 680 : 520, now);
-    gain.gain.setValueAtTime(0.035, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-    osc.connect(gain).connect(masterGain);
-    osc.start(now);
-    osc.stop(now + 0.05);
+  function playGasRev() {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac) return;
+    revBoostUntil = ac.currentTime + 0.28;
   }
 
-  function playStarChime(count = 1) {
-    if (muted || !ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const f = PENTATONIC[(count - 1) % PENTATONIC.length];
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(f, now);
-    osc.frequency.exponentialRampToValueAtTime(f * 1.5, now + 0.16);
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-    osc.connect(gain).connect(masterGain);
-    osc.start(now);
-    osc.stop(now + 0.34);
+  function playBrakeSound() {
+    playSample('brake', { gain: 0.42, rate: 0.96 + Math.random() * 0.08 });
+  }
+
+  function playPaintStroke(progress = 0.5) {
+    playSample('brush', { gain: 0.44, rate: 0.92 + progress * 0.26 });
+  }
+
+  function playWrenchClick(count = 1) {
+    playSample('wrench', { gain: 0.50, rate: 0.92 + (count % 5) * 0.08 });
+  }
+
+  function playPopStamp(pitch = 1.0) {
+    playSample('pop', { gain: 0.54, rate: pitch });
+  }
+
+  function playBubblePop(progress = 0.5) {
+    playSample('bubble', { gain: 0.48, rate: 0.88 + progress * 0.34 + Math.random() * 0.08 });
+  }
+
+  function playFairyChime() {
+    playSample('fairy', { gain: 0.52, rate: 1.0 });
+  }
+
+  function playBlinkerTick(on) {
+    playSample('pop', { gain: 0.14, rate: on ? 1.35 : 1.05 });
+  }
+
+  function playStarChime(count = 0) {
+    playSample('star', { gain: 0.48, rate: 0.95 + (count % 6) * 0.06 });
   }
 
   function playLapChime() {
-    if (muted || !ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const t = now + i * 0.09;
-      osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.exponentialRampToValueAtTime(0.13, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-      osc.connect(gain).connect(masterGain);
-      osc.start(t);
-      osc.stop(t + 0.38);
-    });
+    playSample('star', { gain: 0.52, rate: 1.05, delay: 0 });
+    playSample('fairy', { gain: 0.56, rate: 1.04, delay: 0.18 });
   }
 
-  function setMuted(v) {
-    muted = Boolean(v);
-    if (!muted) unlock();
-    if (masterGain && ctx) {
-      masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, ctx.currentTime, 0.05);
-    }
-  }
-
-  // Magical sparkling fairy harp chime when the Road Elf swoops in!
-  function playFairyChime() {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    [1046.5, 1318.5, 1568.0, 1975.5, 2093.0].forEach((f, i) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      const t = now + i * 0.065;
-      osc.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.exponentialRampToValueAtTime(0.11, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-      osc.connect(g).connect(masterGain);
-      osc.start(t);
-      osc.stop(t + 0.36);
-    });
-  }
-
-  // Cheerful soap bubble pop for Car Wash mini-game
-  function playBubblePop(progress = 0.5) {
-    if (muted) return;
-    unlock();
-    if (!ctx || !masterGain) return;
-    const now = ctx.currentTime;
-    const base = 360 + progress * 440 + Math.random() * 90;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(base, now);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.9, now + 0.065);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-    osc.connect(g).connect(masterGain);
-    osc.start(now);
-    osc.stop(now + 0.09);
-  }
+  function speak() {}
 
   return {
     unlock,

@@ -76,7 +76,12 @@ const keys = new Set();
 let autoDrive = false;
 let touchBrake = 0;
 const btnGo = document.getElementById('btn-go');
-function setAutoDrive(on) { autoDrive = !!on; if (btnGo) btnGo.classList.toggle('active', autoDrive); }
+const btnGoImg = document.getElementById('btn-go-img');
+function setAutoDrive(on) {
+  autoDrive = !!on;
+  if (btnGo) btnGo.classList.toggle('active', autoDrive);
+  if (btnGoImg) btnGoImg.src = autoDrive ? './art/textures/ui_btn_stop.png' : './art/textures/ui_btn_go.png';
+}
 let remoteInput = { connected: false, steer: 0, throttle: 0, brake: 0 };
 let localTiltSteer = null;
 
@@ -293,7 +298,7 @@ btnGo.addEventListener('click', (e) => {
   touchBrake = 0;
   setAutoDrive(!autoDrive);
 });
-bindHold('btn-stop', () => { setAutoDrive(false); touchBrake = 1; }, () => { touchBrake = 0; });
+if (document.getElementById('btn-stop')) bindHold('btn-stop', () => { setAutoDrive(false); touchBrake = 1; }, () => { touchBrake = 0; });
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
@@ -305,6 +310,8 @@ btnGuide.addEventListener('click', () => {
   sim.guideEnabled = !sim.guideEnabled;
   guideRig.root.visible = sim.guideEnabled;
   btnGuide.classList.toggle('dimmed', !sim.guideEnabled);
+  btnGuide.classList.toggle('active', sim.guideEnabled);
+  btnGuide.textContent = sim.guideEnabled ? '🚗 Guide Car: ON' : '🚗 Guide Car: OFF';
 });
 
 window.addEventListener('keydown', (e) => {

@@ -1326,10 +1326,9 @@ async function previewHeroDriver(id, withCelebration = true) {
 }
 
 function syncStartOverlayStep(forceCharSelect = false) {
-  const done = !forceCharSelect && isOnboarded();
-  charSelectActive = forceCharSelect || (!done && !autoStart && !earlyStarted && !initGarage);
-  if (onboardDriverStep) onboardDriverStep.classList.toggle('active', !done);
-  if (returnStartStep) returnStartStep.classList.toggle('active', done);
+  charSelectActive = forceCharSelect || (!autoStart && !earlyStarted && !initGarage);
+  if (onboardDriverStep) onboardDriverStep.classList.toggle('active', charSelectActive);
+  if (returnStartStep) returnStartStep.classList.toggle('active', false);
   startOverlay.classList.toggle('char-select-mode', charSelectActive);
   document.body.classList.toggle('char-select-active', charSelectActive);
   heroStage.visible = charSelectActive;
@@ -1381,6 +1380,29 @@ document.querySelectorAll('[data-pick-driver]').forEach((btn) => {
     previewHeroDriver(id, true);
   });
 });
+
+const btnDriveDriver = document.getElementById('btn-drive-driver');
+if (btnDriveDriver) {
+  btnDriveDriver.addEventListener('click', async () => {
+    const id = selectedHeroDriver;
+    requestTiltFromGesture();
+    audio.unlock();
+    charSelectActive = false;
+    heroStage.visible = false;
+    startOverlay.classList.remove('char-select-mode');
+    document.body.classList.remove('char-select-active');
+    mountedDriver = await mountCharacter(playerRig, id);
+    if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+    document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.driver === id);
+    });
+    saveCarBuild({ driver: id });
+    markOnboarded();
+    audio.playStarChime(5);
+    startOverlay.classList.add('hidden');
+    setAutoDrive(true);
+  });
+}
 
 // Confirm chosen driver -> hop into car -> open Garage ("Build your car!")
 if (btnConfirmDriver) {

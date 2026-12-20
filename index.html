@@ -352,6 +352,15 @@
     }
     .driver-pick-card.active img { transform: scale(1.12); }
 
+    .roster-cta-row {
+      display: flex; gap: 10px; width: 100%;
+    }
+    .roster-cta { flex: 1.25; white-space: nowrap; }
+    .roster-cta.roster-cta-garage {
+      flex: 1;
+      background: linear-gradient(180deg, #9B6BFF, #6E42E5);
+      box-shadow: 0 10px 26px rgba(110, 66, 229, 0.42);
+    }
     .roster-cta {
       border: 4px solid #fff; border-radius: 999px;
       background: linear-gradient(180deg, #52DF71, #27AE56);
@@ -392,7 +401,8 @@
       .roster-grid-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; gap: 7px; border-radius: 18px; }
       .driver-pick-card { aspect-ratio: 1 / 1; padding: 4px; gap: 2px; font-size: 11px; border-radius: 14px; }
       .driver-pick-card img { width: 58%; height: 58%; }
-      .roster-cta { font-size: 16px; padding: 10px 16px; }
+      .roster-cta-row { gap: 7px; }
+      .roster-cta { font-size: 14px; padding: 10px 10px; }
     }
 
     @media (max-width: 680px) {
@@ -420,14 +430,17 @@
         padding: 5px 4px; gap: 2px; font-size: 12px; border-radius: 14px;
       }
       .driver-pick-card img { width: 46px; height: 46px; }
-      .roster-cta {
+      .roster-cta-row {
         position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
         transform: translateX(-50%);
-        width: min(300px, calc(100vw - 32px));
-        font-size: 18px; padding: 13px 20px;
+        width: min(350px, calc(100vw - 24px));
+        gap: 10px; z-index: 35;
       }
-      .roster-cta:hover { transform: translateX(-50%) scale(1.03); }
-      .roster-cta:active { transform: translateX(-50%) scale(0.95); }
+      .roster-cta {
+        font-size: 17px; padding: 13px 14px;
+      }
+      .roster-cta:hover { transform: scale(1.03); }
+      .roster-cta:active { transform: scale(0.95); }
       .hero-nameplate {
         right: 12px; bottom: max(84px, calc(76px + env(safe-area-inset-bottom)));
         padding: 7px 13px; border-radius: 15px;
@@ -1343,7 +1356,10 @@
           </button>
         </div>
 
-        <button id="btn-confirm-driver" class="roster-cta">🎨 Build My Car →</button>
+        <div class="roster-cta-row">
+          <button id="btn-drive-driver" class="roster-cta">▶ Drive!</button>
+          <button id="btn-confirm-driver" class="roster-cta roster-cta-garage">🎨 Garage</button>
+        </div>
       </div>
 
       <div class="hero-nameplate" id="hero-nameplate">
@@ -1367,6 +1383,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js"></script>
+  <script type="module" src="src/game.js?v=44"></script>
 </body>
 </html>

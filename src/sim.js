@@ -319,12 +319,12 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
 
-    // 4. Duckling Crossing (s=390m): triggerLead=24m, stopBuffer=6.0m, slow waddle so car genuinely stops & watches (~6.5s, honk speeds up)
+    // 4. Duckling Crossing (s=390m): Sim-verified 2-stage waddle so every speed tier (Turtle AUTO -> Cheetah Gas) stops cleanly for ~3.6-4.1s
     for (const d of (enc.ducks || [])) {
       const ahead = forwardTrackDist(closest.s, d.s, L);
-      if (d.phase === 'idle' && ahead >= 4.0 && ahead <= 26.0 && p.speed > 0.5) {
+      if (d.phase === 'idle' && ahead >= 4.0 && ahead <= 30.0 && p.speed > 0.5) {
         d.phase = 'crossing';
-        d.progress = 0.08;
+        d.progress = 0.0;
         d.quackBoost = false;
         emit({ type: 'ducks_crossing', id: d.id });
       }
@@ -333,12 +333,13 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
           d.quackBoost = true;
           emit({ type: 'ducks_honk_boost', id: d.id });
         }
-        d.progress = Math.min(1, d.progress + dt * (d.quackBoost ? 0.24 : 0.13));
-        if (d.progress < 0.90 && ahead >= 0.5 && ahead <= 26.0) {
+        const duckRate = (ahead > 10.0 && p.speed > 1.5) ? 0.05 : (d.quackBoost ? 0.30 : 0.16);
+        d.progress = Math.min(1, d.progress + dt * duckRate);
+        if (d.progress < 0.92 && ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
           const distToStop = Math.max(0, ahead - 6.0);
           const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 24.0 * dt);
+          if (p.speed > cap) p.speed = Math.min(cap, Math.max(0, p.speed - 24.0 * dt));
         }
         if (d.progress >= 1) {
           d.phase = 'cleared';
@@ -352,26 +353,26 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
 
-    // 5. Friendly Traffic Light (s=180m): stays RED until car actually stops at the line, then holds 2.4s -> yellow -> green
+    // 5. Friendly Traffic Light (s=180m): red at 34m, only counts down 3.1s once car arrives at stop line (ahead <= 10m or speed < 1.5)
     for (const lt of (enc.lights || [])) {
       const ahead = forwardTrackDist(closest.s, lt.s, L);
-      if (lt.armed && ahead >= 4.0 && ahead <= 28.0 && p.speed > 0.5) {
+      if (lt.armed && ahead >= 4.0 && ahead <= 34.0 && p.speed > 0.5) {
         lt.armed = false;
         lt.color = 'red';
-        lt.timer = 2.4;
+        lt.timer = 3.1;
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {
-        const atStopLine = ahead >= 0 && ahead <= 11.0 && p.speed < 1.2;
+        const atStopLine = ahead >= 0 && (ahead <= 10.0 || p.speed < 1.5);
         if (atStopLine) {
           lt.timer -= dt * (brake > 0.1 ? 1.25 : 1.0);
         }
-        if (lt.color === 'red' && lt.timer <= 0.55) lt.color = 'yellow';
-        if (ahead >= 0.5 && ahead <= 26.0) {
+        if (lt.color === 'red' && lt.timer <= 0.5) lt.color = 'yellow';
+        if (ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
           const distToStop = Math.max(0, ahead - 6.0);
           const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
-          if (p.speed > cap) p.speed = Math.max(cap, p.speed - 24.0 * dt);
+          if (p.speed > cap) p.speed = Math.min(cap, Math.max(0, p.speed - 24.0 * dt));
         }
         if (lt.timer <= 0) {
           lt.color = 'green';

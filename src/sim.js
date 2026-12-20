@@ -2,9 +2,9 @@
 // Zero Three.js dependency — ready for unit tests and @Sim headless sweeps.
 
 export const WHEEL_TUNING = {
-  small:  { radius: 0.30, accelMult: 1.15, offroadMult: 0.85, steerMult: 1.08, label: 'Small Wheels', steam: 'Small wheels speed up fast on smooth roads!' },
-  medium: { radius: 0.38, accelMult: 1.00, offroadMult: 1.00, steerMult: 1.00, label: 'Medium Wheels', steam: 'Medium wheels are smooth and balanced!' },
-  big:    { radius: 0.48, accelMult: 0.92, offroadMult: 1.38, steerMult: 0.94, label: 'Big Monster Wheels', steam: 'Bigger wheels roll easily over bumpy grass!' },
+  small:  { radius: 0.30, roadSpeedMult: 1.16, accelMult: 1.22, offroadMult: 0.72, mudMult: 0.62, steerMult: 1.10, label: 'Racing Wheels', steam: 'Smooth racing wheels zip fastest on paved roads!' },
+  medium: { radius: 0.38, roadSpeedMult: 1.00, accelMult: 1.00, offroadMult: 1.00, mudMult: 0.80, steerMult: 1.00, label: 'All-Round Wheels', steam: 'Balanced wheels feel smooth on road and grass!' },
+  big:    { radius: 0.48, roadSpeedMult: 0.90, accelMult: 0.94, offroadMult: 1.48, mudMult: 0.96, steerMult: 0.94, label: 'Monster Wheels', steam: 'Big monster wheels plow right through grass and mud!' },
 };
 
 export const ENGINE_TUNING = {
@@ -85,10 +85,10 @@ export function applyTuning(state, { wheelSize, engineTier } = {}) {
   if (engineTier && ENGINE_TUNING[engineTier]) state.tuning.engineTier = Number(engineTier);
   const w = WHEEL_TUNING[state.tuning.wheelSize];
   const e = ENGINE_TUNING[state.tuning.engineTier];
-  state.cfg.maxSpeed = e.maxSpeed;
-  state.cfg.autoCruiseSpeed = e.autoCruise;
-  state.cfg.accel = DEFAULT_CONFIG.accel * w.accelMult;
-  state.cfg.offroadMaxSpeed = Math.min(e.maxSpeed, DEFAULT_CONFIG.offroadMaxSpeed * w.offroadMult);
+  state.cfg.maxSpeed = +(e.maxSpeed * w.roadSpeedMult).toFixed(2);
+  state.cfg.autoCruiseSpeed = +(e.autoCruise * w.roadSpeedMult).toFixed(2);
+  state.cfg.accel = +(DEFAULT_CONFIG.accel * w.accelMult).toFixed(2);
+  state.cfg.offroadMaxSpeed = +Math.min(state.cfg.maxSpeed, DEFAULT_CONFIG.offroadMaxSpeed * w.offroadMult).toFixed(2);
   state.cfg.maxSteerRate = DEFAULT_CONFIG.maxSteerRate * w.steerMult;
 }
 

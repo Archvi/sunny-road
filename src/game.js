@@ -513,24 +513,77 @@ function selectPaint(paintKey, colorName, noteHtml, spoken) {
   scheduleHintHand();
 }
 
-document.querySelectorAll('.swatch').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    audio.unlock();
-    selectPaint(btn.dataset.paint, btn.dataset.name);
-  });
-});
-
-// Primary Color Mixing (STEAM Art!)
-const MIX_RECIPES = {
-  orange: { paint: 'playerOrange', name: 'Orange', note: 'Red + Yellow = Orange!', speech: '' },
-  green:  { paint: 'playerGreen',  name: 'Green',  note: 'Blue + Yellow = Green!', speech: '' },
-  purple: { paint: 'playerPurple', name: 'Purple', note: 'Red + Blue = Purple!', speech: '' },
+// Real 2-Bucket Primary Color Mixing (tap 2 primaries -> splash-mix Orange / Green / Purple!)
+const PRIMARY_HEX = { red: '#E84A43', yellow: '#F6C844', blue: '#3B9AE1' };
+const PRIMARY_PAIRS = {
+  'red+yellow':  { paint: 'playerOrange', hex: '#FF8C42', name: 'Orange', note: 'Red + Yellow = Orange!' },
+  'blue+yellow': { paint: 'playerGreen',  hex: '#4CC764', name: 'Green',  note: 'Blue + Yellow = Green!' },
+  'blue+red':    { paint: 'playerPurple', hex: '#9B6BFF', name: 'Purple', note: 'Red + Blue = Purple!' },
 };
-document.querySelectorAll('.mix-pill').forEach((btn) => {
+const mixBowlEl = document.getElementById('paint-mix-bowl');
+const mixSlotA = document.getElementById('mix-slot-a');
+const mixSlotB = document.getElementById('mix-slot-b');
+const mixSlotOut = document.getElementById('mix-slot-out');
+let mixFirstPrimary = null;
+let mixResetTimer = null;
+
+function renderMixBowl(aHex, bHex, outHex) {
+  if (!mixSlotA || !mixSlotB || !mixSlotOut) return;
+  const setDot = (el, hex) => {
+    el.style.background = hex || '#F4F8FB';
+    el.classList.toggle('filled', !!hex);
+  };
+  setDot(mixSlotA, aHex);
+  setDot(mixSlotB, bHex);
+  setDot(mixSlotOut, outHex);
+}
+
+document.querySelectorAll('#paint-row .swatch').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
-    const r = MIX_RECIPES[btn.dataset.mix];
-    if (r) { selectPaint(r.paint, r.name, r.note, r.speech); recordSkill(`Color Mixing (${r.name})`); }
+    const prim = btn.dataset.primary;
+    if (mixResetTimer) { clearTimeout(mixResetTimer); mixResetTimer = null; }
+
+    if (prim && mixFirstPrimary && mixFirstPrimary !== prim) {
+      const key = [mixFirstPrimary, prim].sort().join('+');
+      const recipe = PRIMARY_PAIRS[key];
+      const hexA = PRIMARY_HEX[mixFirstPrimary];
+      const hexB = PRIMARY_HEX[prim];
+      if (recipe) {
+        renderMixBowl(hexA, hexB, recipe.hex);
+        if (mixBowlEl) {
+          mixBowlEl.classList.remove('pop');
+          void mixBowlEl.offsetWidth;
+          mixBowlEl.classList.add('pop');
+        }
+        const cx = window.innerWidth * 0.5;
+        const cy = window.innerHeight * 0.42;
+        spawnSplatter(cx - 38, cy, parseInt(hexA.slice(1), 16), 12);
+        spawnSplatter(cx + 38, cy, parseInt(hexB.slice(1), 16), 12);
+        selectPaint(recipe.paint, recipe.name, recipe.note, '');
+        audio.playStarChime(5);
+        hopCar(0.42);
+        saveCarBuild({ paintHex: PALETTE[recipe.paint] });
+        recordSkill(`Color Mixing (${recipe.name})`);
+        mixFirstPrimary = null;
+        mixResetTimer = setTimeout(() => {
+          renderMixBowl(null, null, null);
+          if (mixBowlEl) mixBowlEl.classList.remove('pop');
+        }, 1800);
+        return;
+      }
+    }
+
+    if (prim) {
+      mixFirstPrimary = prim;
+      renderMixBowl(PRIMARY_HEX[prim], null, null);
+      if (mixBowlEl) mixBowlEl.classList.remove('pop');
+    } else {
+      mixFirstPrimary = null;
+      renderMixBowl(null, null, null);
+    }
+    selectPaint(btn.dataset.paint, btn.dataset.name);
+    if (PALETTE[btn.dataset.paint]) saveCarBuild({ paintHex: PALETTE[btn.dataset.paint] });
   });
 });
 
@@ -822,9 +875,10 @@ if (savedBuild.paintHex) {
   setCarPaint(playerRig, savedBuild.paintHex);
 }
 if (savedBuild.wheels) {
+  applyTuning(sim, { wheelSize: savedBuild.wheels });
   setCarWheelSize(playerRig, savedBuild.wheels);
   document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.wheels === savedBuild.wheels);
+    b.classList.toggle('active', b.dataset.wheel === savedBuild.wheels);
   });
 }
 if (savedBuild.decal && world.decals[savedBuild.decal]) {
@@ -1019,7 +1073,7 @@ document.querySelectorAll('#paint-row .swatch').forEach((b) => {
   });
 });
 document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => {
-  b.addEventListener('click', () => saveCarBuild({ wheels: b.dataset.wheels }));
+  b.addEventListener('click', () => saveCarBuild({ wheels: b.dataset.wheel }));
 });
 document.querySelectorAll('#decal-row .choice-btn').forEach((b) => {
   b.addEventListener('click', () => saveCarBuild({ decal: b.dataset.decal }));
@@ -1034,7 +1088,7 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((b) => {
 // Apply URL params (for deterministic testing & demos)
 applyTheme(savedBuild.theme || currentTheme, false);
 applyCameraMode(cameraMode, false);
-if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); }
+if (initGarage) { startOverlay.classList.add('hidden'); setGarageOpen(true); const t = params.get('tab'); if (t) setGarageTab(t); }
 if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); if (earlyStarted) enableLocalTilt(); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)

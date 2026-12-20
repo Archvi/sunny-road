@@ -919,6 +919,8 @@ function syncStartOverlayStep() {
   startOverlay.classList.toggle('char-select-mode', charSelectActive);
   document.body.classList.toggle('char-select-active', charSelectActive);
   heroStage.visible = charSelectActive;
+  playerRig.root.visible = !charSelectActive;
+  guideRig.root.visible = !charSelectActive;
   if (charSelectActive) {
     const fx0 = -Math.sin(sim.player.heading);
     const fz0 = -Math.cos(sim.player.heading);
@@ -1476,6 +1478,8 @@ function animate(now) {
   const fx = -Math.sin(sim.player.heading);
   const fz = -Math.cos(sim.player.heading);
 
+  playerRig.root.visible = !charSelectActive;
+  guideRig.root.visible = !charSelectActive;
   if (charSelectActive) {
     // Animate live 3D hero on turntable podium (idle breathing, sway, spin-in, joyful jump!)
     const t = sim.time;
@@ -1489,7 +1493,7 @@ function animate(now) {
 
     const jumpArc = Math.sin(heroAnim.jump * Math.PI) * 0.65;
     const idleBob = Math.abs(Math.sin(t * 3.4)) * 0.07;
-    heroAnchor.position.y = 0.22 + idleBob + jumpArc;
+    heroAnchor.position.y = 0.04 + idleBob + jumpArc;
     heroAnchor.rotation.y = sim.player.heading + Math.sin(t * 1.15) * 0.34 + heroAnim.spin;
     const breath = 1 + Math.sin(t * 3.4) * 0.03;
     heroAnchor.scale.set(heroAnim.scalePop / breath, heroAnim.scalePop * breath, heroAnim.scalePop / breath);
@@ -1498,11 +1502,11 @@ function animate(now) {
     // Frame hero prominently on the right side clear of the left roster panel!
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const leftShift = w <= 680 ? -w * 0.19 : -w * 0.17;
+    const leftShift = w <= 680 ? -w * 0.14 : -w * 0.16;
     const topShift = w <= 680 ? h * 0.03 : 0;
     camera.setViewOffset(w, h, leftShift, topShift, w, h);
 
-    const dist = w <= 680 ? 5.2 : 4.4;
+    const dist = w <= 680 ? 5.8 : 4.5;
     desiredCam.set(
       heroStage.position.x + fx0 * dist,
       1.75,
@@ -1526,10 +1530,11 @@ function animate(now) {
     const coveredH = Math.max(0, h - rect.top);
     camera.setViewOffset(w, h, 0, coveredH * 0.48, w, h);
     const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.14;
-    const camDist = w <= 680 ? 7.6 : 6.8;
+    const camDist = w <= 680 ? 7.6 : (h <= 460 ? 5.0 : 6.0);
+    const camY = h <= 460 ? 1.95 : 2.45;
     desiredCam.set(
       sim.player.x - Math.sin(orbit) * camDist,
-      2.55,
+      camY,
       sim.player.z - Math.cos(orbit) * camDist
     );
     desiredLook.set(sim.player.x, 0.85, sim.player.z);

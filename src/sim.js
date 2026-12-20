@@ -177,6 +177,8 @@ export function createSimState(track, configOverrides = {}) {
       puddleDragTimer: 0,
       jumpY: 0,
       jumpVy: 0,
+      onRamp: false,
+      rampPitch: 0,
     },
     guide: {
       x: guideStart.x,
@@ -308,14 +310,42 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
 
-    // 3. Rainbow Jump Ramp (s=282m): vy=5.2 m/s, g=18 m/s^2 -> 0.58s hang time
+    // 3. Rainbow Jump Ramp (s=282m): real surface ride up prop_ramp.glb (length 5.12m, height 1.21m) + launch off top lip
+    p.onRamp = false;
     for (const rm of (enc.ramps || [])) {
       if (rm.cooldown > 0) rm.cooldown = Math.max(0, rm.cooldown - dt);
-      if (rm.cooldown <= 0 && (p.jumpY || 0) <= 0.05 && Math.hypot(p.x - rm.x, p.z - rm.z) < 3.2 && p.speed > 3.0) {
-        rm.cooldown = 3.0;
-        p.jumpVy = 5.2;
-        p.jumpY = 0.08;
-        emit({ type: 'ramp_jump', id: rm.id });
+      const rfx = -Math.sin(rm.heading);
+      const rfz = -Math.cos(rm.heading);
+      const rrx = Math.cos(rm.heading);
+      const rrz = -Math.sin(rm.heading);
+      const predX = p.x - Math.sin(p.heading) * p.speed * dt;
+      const predZ = p.z - Math.cos(p.heading) * p.speed * dt;
+      const dx = predX - rm.x;
+      const dz = predZ - rm.z;
+      const along = dx * rfx + dz * rfz;
+      const lat = dx * rrx + dz * rrz;
+      const onDeck = along >= -2.75 && along <= 2.65 && Math.abs(lat) <= 2.45;
+      if (onDeck) {
+        const u = clamp((along + 2.56) / 5.12, 0, 1);
+        const surfaceY = 0.075 + u * 1.21;
+        if ((p.jumpY || 0) <= surfaceY + 0.16) {
+          p.jumpY = surfaceY;
+          p.jumpVy = Math.max(0, p.speed * 0.2363);
+          p.onRamp = true;
+          rm.riding = true;
+          // Ensure gentle momentum up the ramp so kids never stall halfway
+          if (p.speed > 0.5 && p.speed < 6.2) p.speed = Math.min(6.2, p.speed + 4.0 * dt);
+        }
+      }
+      if (rm.riding && (!onDeck || along >= 2.48)) {
+        rm.riding = false;
+        if (along >= 1.5 && rm.cooldown <= 0) {
+          rm.cooldown = 2.5;
+          p.onRamp = false;
+          p.jumpY = Math.max(p.jumpY || 0, 1.28);
+          p.jumpVy = clamp(Math.max(3.6, p.speed * 0.228 + 1.8), 3.6, 6.8);
+          emit({ type: 'ramp_jump', id: rm.id });
+        }
       }
     }
 
@@ -414,15 +444,19 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       }
     }
   }
-  // Vertical jump physics (g = 18 m/s^2)
-  if ((p.jumpY || 0) > 0 || (p.jumpVy || 0) > 0) {
+  // Vertical jump physics (g = 14 m/s^2, Sim-verified ramp hang time) + smooth ramp/air pitch
+  if (!p.onRamp && ((p.jumpY || 0) > 0 || (p.jumpVy || 0) > 0)) {
     p.jumpY = (p.jumpY || 0) + (p.jumpVy || 0) * dt;
-    p.jumpVy = (p.jumpVy || 0) - 18.0 * dt;
+    p.jumpVy = (p.jumpVy || 0) - 14.0 * dt;
     if (p.jumpY <= 0) {
       p.jumpY = 0;
       p.jumpVy = 0;
     }
   }
+  const targetRampPitch = p.onRamp
+    ? 0.232
+    : ((p.jumpY || 0) > 0.04 ? clamp((p.jumpVy || 0) * 0.045, -0.20, 0.26) : 0);
+  p.rampPitch = (p.rampPitch || 0) + (targetRampPitch - (p.rampPitch || 0)) * Math.min(1, dt * 14);
   p.yielding = yieldActive;
 
   const speedFactor = clamp(p.speed / 4.5, 0, 1);

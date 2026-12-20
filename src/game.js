@@ -17,6 +17,7 @@ import {
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
 import { buildWorld, THEMES } from './worldBuilder.js';
 import { createAudio } from './audio.js';
+const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
 const startOverlayEarly = document.getElementById('start-overlay');
@@ -66,8 +67,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('/art/car_player.glb?v=36', 'player', PALETTE.playerRed),
-  loadCarOrFallback('/art/car_guide.glb?v=40', 'guide', PALETTE.guideMint),
+  loadCarOrFallback(artUrl('car_player.glb?v=36'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -285,9 +286,9 @@ function syncTirePumpUI() {
 
 // Checkup Step 3: 2-Beat Open-Hood 3D Engine Fix state
 const ENGINE_PARTS_META = [
-  { key: 'gear',    name: 'gear',       img: '/art/textures/ui_part_gear.png' },
-  { key: 'battery', name: 'battery',    img: '/art/textures/ui_part_battery.png' },
-  { key: 'spark',   name: 'spark plug', img: '/art/textures/ui_part_spark.png' },
+  { key: 'gear',    name: 'gear',       img: artUrl('textures/ui_part_gear.png') },
+  { key: 'battery', name: 'battery',    img: artUrl('textures/ui_part_battery.png') },
+  { key: 'spark',   name: 'spark plug', img: artUrl('textures/ui_part_spark.png') },
 ];
 let enginePartIdx = 0;
 let engineFixBeat = 'remove'; // 'remove' | 'replace' | 'done'
@@ -1005,6 +1006,7 @@ document.querySelectorAll('#driver-row .choice-btn').forEach((btn) => {
     spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.40, 0xFFD93D, 12);
     setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
     document.querySelectorAll('#driver-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    saveCarBuild({ driver: id });
     const label = id.replace('driver_', '');
     setSteamNote(`Driver: <strong>${label[0].toUpperCase() + label.slice(1)}</strong> is ready to steer!`, `${label} is driving!`);
   });
@@ -1257,12 +1259,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: '/art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: '/art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: '/art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: '/art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: '/art/textures/ui_driver_panda.png', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: '/art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: artUrl('textures/ui_driver_bear.png'),  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: artUrl('textures/ui_driver_bunny.png'), ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: artUrl('textures/ui_driver_dino.png'),  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: artUrl('textures/ui_driver_cat.png'),   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: artUrl('textures/ui_driver_panda.png'), ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: artUrl('textures/ui_driver_robot.png'), ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1712,7 +1714,7 @@ new GLTFLoader().load(new URL('../art/props/prop_air_pump.glb', import.meta.url)
 const fairyRig = { root: new THREE.Group(), wingL: null, wingR: null, wandStar: null, halo: null, visAlpha: 0 };
 fairyRig.root.visible = false;
 scene.add(fairyRig.root);
-new GLTFLoader().load('/art/characters/helper_fairy.glb', (gltf) => {
+new GLTFLoader().load(artUrl('characters/helper_fairy.glb'), (gltf) => {
   const m = gltf.scene;
   m.scale.setScalar(1.35);
   fairyRig.root.add(m);
@@ -1834,7 +1836,9 @@ function animate(now) {
 
   // Sync Player Car
   playerRig.root.position.set(sim.player.x, sim.player.jumpY || 0, sim.player.z);
+  playerRig.root.rotation.order = 'YXZ';
   playerRig.root.rotation.y = sim.player.heading;
+  playerRig.root.rotation.x = sim.player.rampPitch || 0;
   carBounceY += carBounceVel * dt * 8;
   carBounceVel -= carBounceY * dt * 28;
   carBounceVel *= Math.exp(-7 * dt);
@@ -2035,8 +2039,8 @@ function animate(now) {
     }
     turnBanner.style.display = 'flex';
     turnBannerImg.src = sim.guide.turnSignal === 'left'
-      ? '/art/textures/turn_arrow_left.png'
-      : '/art/textures/turn_arrow_right.png';
+      ? artUrl('textures/turn_arrow_left.png')
+      : artUrl('textures/turn_arrow_right.png');
   } else {
     turnBanner.style.display = 'none';
     if (sim.guide.turnSignal === 'none') lastSpokenTurn = 'none';

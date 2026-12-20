@@ -1,6 +1,7 @@
 // Cartoon Driver (.glb) & Roof Topper Registry (DESIGN_BIBLE.md Sections 4 & 9).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const registry = new Map();
 const glbCache = new Map();
@@ -111,42 +112,42 @@ registerCharacter('driver_bear', {
   name: 'Bear',
   emoji: '🐻',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_bear.glb',
+  glbUrl: artUrl('characters/driver_bear.glb'),
   build: () => buildFallbackDriver(0xC98A55),
 });
 registerCharacter('driver_bunny', {
   name: 'Bunny',
   emoji: '🐰',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_bunny.glb',
+  glbUrl: artUrl('characters/driver_bunny.glb'),
   build: () => buildFallbackDriver(0xF5F0EA),
 });
 registerCharacter('driver_dino', {
   name: 'Dino',
   emoji: '🦕',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_dino.glb',
+  glbUrl: artUrl('characters/driver_dino.glb'),
   build: () => buildFallbackDriver(0x62C370),
 });
 registerCharacter('driver_cat', {
   name: 'Cat',
   emoji: '🐱',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_cat.glb',
+  glbUrl: artUrl('characters/driver_cat.glb'),
   build: () => buildFallbackDriver(0xFF9F43),
 });
 registerCharacter('driver_panda', {
   name: 'Panda',
   emoji: '🐼',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_panda.glb',
+  glbUrl: artUrl('characters/driver_panda.glb'),
   build: () => buildFallbackDriver(0xF5F6FA),
 });
 registerCharacter('driver_robot', {
   name: 'Robot',
   emoji: '🤖',
   slot: 'seat',
-  glbUrl: '/art/characters/driver_robot.glb',
+  glbUrl: artUrl('characters/driver_robot.glb'),
   build: () => buildFallbackDriver(0x54C7EC),
 });
 

@@ -1,0 +1,474 @@
+// 4 Kid-Magnet Road Themes with Rig's Hero .glb Landmarks, rolling diorama horizon hills,
+// fluffy 3D clouds, and 10 collectible golden road stars for 1-10 counting.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export const THEMES = {
+  countryside: {
+    id: 'countryside',
+    name: 'Countryside Meadow',
+    road: './art/textures/road_asphalt.png',
+    ground: './art/textures/grass_meadow.png',
+    sky: './art/textures/sky_gradient.png',
+    heroGlb: './art/props/prop_barn.glb',
+    heroScale: 1.5,
+    fog: 0xD9F2FF,
+    hillColor: 0x76C873,
+    hemiSky: 0xBFE6FF,
+    hemiGround: 0x7BC96F,
+    sunColor: 0xFFF6E0,
+    sunIntensity: 1.45,
+  },
+  city: {
+    id: 'city',
+    name: 'Toy City',
+    road: './art/textures/road_city.png',
+    ground: './art/textures/ground_city.png',
+    sky: './art/textures/sky_city.png',
+    heroGlb: './art/props/prop_icecream_shop.glb',
+    heroScale: 1.5,
+    fog: 0xE6F3FF,
+    hillColor: 0x9BD1E5,
+    hemiSky: 0xD0ECFF,
+    hemiGround: 0xD9D6CE,
+    sunColor: 0xFFF9EE,
+    sunIntensity: 1.4,
+  },
+  beach: {
+    id: 'beach',
+    name: 'Sunny Beach',
+    road: './art/textures/road_beach.png',
+    ground: './art/textures/ground_beach.png',
+    sky: './art/textures/sky_beach.png',
+    heroGlb: './art/props/prop_lighthouse.glb',
+    heroScale: 1.45,
+    fog: 0xD8F8FF,
+    hillColor: 0x5CC8DF,
+    hemiSky: 0x9EEBFF,
+    hemiGround: 0xF4D99B,
+    sunColor: 0xFFF2C8,
+    sunIntensity: 1.55,
+  },
+  dino: {
+    id: 'dino',
+    name: 'Dino Valley',
+    road: './art/textures/road_dino.png',
+    ground: './art/textures/ground_dino.png',
+    sky: './art/textures/sky_dino.png',
+    heroGlb: './art/props/prop_dino.glb',
+    heroScale: 1.45,
+    fog: 0xE8F5D8,
+    hillColor: 0x62B066,
+    hemiSky: 0xC5E8B7,
+    hemiGround: 0x69AE57,
+    sunColor: 0xFFEAC2,
+    sunIntensity: 1.45,
+  },
+};
+
+function loadTiledTex(loader, url, repeatX, repeatY) {
+  const tex = loader.load(url);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildRoadRibbon(track, roadTex) {
+  const pts = track.pts;
+  const n = pts.length;
+  const halfW = track.roadWidth * 0.5;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= n; i++) {
+    const p = pts[i % n];
+    const sDist = i === n ? track.totalLength : p.s;
+    const v = sDist / 12.0;
+    positions.push(p.x - p.rx * halfW, 0.04, p.z - p.rz * halfW);
+    normals.push(0, 1, 0);
+    uvs.push(0, v);
+    positions.push(p.x + p.rx * halfW, 0.04, p.z + p.rz * halfW);
+    normals.push(0, 1, 0);
+    uvs.push(1, v);
+    if (i < n) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: roadTex,
+    roughness: 0.88,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildStartArch(track) {
+  const start = track.sampleAtDistance(0);
+  const g = new THREE.Group();
+  g.position.set(start.x, 0, start.z);
+  g.rotation.y = start.heading;
+  const halfSpan = track.roadWidth * 0.5 + 1.2;
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0xFFF8EA, roughness: 0.7 });
+  const bannerMat = new THREE.MeshStandardMaterial({ color: 0xFF7043, roughness: 0.55 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xFFD93D, roughness: 0.5 });
+
+  for (const side of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 6.0, 14), pillarMat);
+    pillar.position.set(side * halfSpan, 3.0, 0);
+    pillar.castShadow = true;
+    g.add(pillar);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 12), stripeMat);
+    cap.position.set(side * halfSpan, 6.2, 0);
+    g.add(cap);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2 + 1.0, 1.35, 0.7), bannerMat);
+  beam.position.set(0, 5.4, 0);
+  beam.castShadow = true;
+  g.add(beam);
+  for (let i = -2; i <= 2; i++) {
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), stripeMat);
+    star.position.set(i * 2.1, 5.4, 0.45);
+    g.add(star);
+  }
+  return g;
+}
+
+function buildRollingHills() {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x76C873, roughness: 0.95 });
+  const ringCount = 22;
+  const cx = 48, cz = 10;
+  for (let i = 0; i < ringCount; i++) {
+    const a = (i / ringCount) * Math.PI * 2;
+    const dist = 165 + (i % 3) * 28;
+    const r = 34 + (i % 4) * 12;
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat);
+    hill.scale.set(1.5, 0.45 + (i % 3) * 0.14, 1.3);
+    hill.position.set(cx + Math.cos(a) * dist, -1.5, cz + Math.sin(a) * dist);
+    group.add(hill);
+  }
+  return { group, mat };
+}
+
+function buildCountrysideProp(idx) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 2.2, 10), new THREE.MeshStandardMaterial({ color: 0x8D6E63, roughness: 0.9 }));
+  trunk.position.y = 1.1;
+  trunk.castShadow = true;
+  const leafMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x52B788 : 0x74C69D, roughness: 0.85 });
+  const crown = new THREE.Mesh(idx % 2 === 0 ? new THREE.SphereGeometry(1.75, 14, 12) : new THREE.ConeGeometry(1.8, 3.2, 12), leafMat);
+  crown.position.y = 3.1;
+  crown.castShadow = true;
+  g.add(trunk, crown);
+  if (idx % 3 === 0) {
+    const appleMat = new THREE.MeshStandardMaterial({ color: 0xE84A43, roughness: 0.4 });
+    for (const [ax, ay, az] of [[-0.9, 3.0, 1.3], [0.8, 3.5, 1.2], [0.2, 2.4, 1.4]]) {
+      const a = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), appleMat);
+      a.position.set(ax, ay, az);
+      g.add(a);
+    }
+  }
+  return g;
+}
+
+function buildCityProp(idx) {
+  const g = new THREE.Group();
+  const colors = [0xFFD6E0, 0xCDEAC0, 0xFFF3B0, 0xBDE0FE, 0xE2CFEA];
+  const roofs = [0xFF7096, 0x52B788, 0xFFB020, 0x3B9AE1, 0x9B6BFF];
+  if (idx % 4 === 0) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.8, 10), new THREE.MeshStandardMaterial({ color: 0x535B66, roughness: 0.6 }));
+    pole.position.y = 2.4;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), new THREE.MeshStandardMaterial({ color: 0xFFF6C2, emissive: 0xFFD93D, emissiveIntensity: 0.8 }));
+    bulb.position.y = 5.0;
+    g.add(pole, bulb);
+  } else {
+    const h = 4.2 + (idx % 3) * 2.4;
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(5.2, h, 4.6), new THREE.MeshStandardMaterial({ color: colors[idx % colors.length], roughness: 0.82 }));
+    bldg.position.y = h * 0.5;
+    bldg.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 5.0), new THREE.MeshStandardMaterial({ color: roofs[idx % roofs.length], roughness: 0.7 }));
+    cap.position.y = h + 0.25;
+    g.add(bldg, cap);
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xBFE6F7, roughness: 0.25 });
+    for (let row = 0; row < Math.floor(h / 2.2); row++) {
+      for (const sx of [-1.4, 0, 1.4]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.16), winMat);
+        win.position.set(sx, 1.6 + row * 2.0, 2.32);
+        g.add(win);
+      }
+    }
+  }
+  return g;
+}
+
+function buildBeachProp(idx) {
+  const g = new THREE.Group();
+  if (idx % 4 === 0) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.0, 8), new THREE.MeshStandardMaterial({ color: 0xFFF8EA }));
+    pole.position.y = 1.5;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.1, 8), new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xFF6B6B : 0x36B59F, roughness: 0.75 }));
+    top.position.y = 3.1;
+    top.castShadow = true;
+    g.add(pole, top);
+  } else {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 4.4, 10), new THREE.MeshStandardMaterial({ color: 0xB88B5A, roughness: 0.9 }));
+    trunk.position.y = 2.2;
+    trunk.rotation.z = 0.12;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const frondMat = new THREE.MeshStandardMaterial({ color: 0x4CC764, roughness: 0.82 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.65), frondMat);
+      frond.position.set(Math.cos(a) * 1.1 - 0.25, 4.4, Math.sin(a) * 1.1);
+      frond.rotation.y = -a;
+      frond.rotation.z = -0.35;
+      g.add(frond);
+    }
+  }
+  return g;
+}
+
+function buildDinoProp(idx) {
+  const g = new THREE.Group();
+  if (idx % 5 === 0) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2, 0), new THREE.MeshStandardMaterial({ color: 0x7A6F68, roughness: 0.92 }));
+    rock.position.y = 1.4;
+    rock.castShadow = true;
+    g.add(rock);
+  } else {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 3.0, 10), new THREE.MeshStandardMaterial({ color: 0x6F4E37, roughness: 0.9 }));
+    trunk.position.y = 1.5;
+    const fernMat = new THREE.MeshStandardMaterial({ color: 0x45A049, roughness: 0.85 });
+    const top = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.4, 7), fernMat);
+    top.position.y = 3.6;
+    top.castShadow = true;
+    g.add(trunk, top);
+  }
+  return g;
+}
+
+function buildCloud(x, y, z, scale = 1.0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.95 });
+  for (const [px, py, pz, r] of [[0,0,0,2.4], [-2.0,-0.3,0.2,1.7], [2.1,-0.2,-0.1,1.8], [0.6,0.8,0.2,1.5]]) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat);
+    m.position.set(px, py, pz);
+    g.add(m);
+  }
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function buildWorld(scene, track, simState) {
+  const texLoader = new THREE.TextureLoader();
+  const gltfLoader = new GLTFLoader();
+  const heroCache = new Map();
+  let activeThemeId = 'countryside';
+
+  const themeTex = {};
+  function getThemeTex(id) {
+    if (!themeTex[id]) {
+      const t = THEMES[id] || THEMES.countryside;
+      const sky = texLoader.load(t.sky);
+      sky.colorSpace = THREE.SRGBColorSpace;
+      themeTex[id] = {
+        road: loadTiledTex(texLoader, t.road, 1, 1),
+        ground: loadTiledTex(texLoader, t.ground, 48, 48),
+        sky,
+      };
+    }
+    return themeTex[id];
+  }
+
+  const hemi = new THREE.HemisphereLight(0xBFE6FF, 0x7BC96F, 1.15);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xFFF6E0, 1.45);
+  sun.position.set(55, 85, 45);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 260;
+  const d = 130;
+  sun.shadow.camera.left = -d;
+  sun.shadow.camera.right = d;
+  sun.shadow.camera.top = d;
+  sun.shadow.camera.bottom = -d;
+  sun.shadow.bias = -0.0005;
+  scene.add(sun);
+
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: getThemeTex("countryside").ground,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(45, 0, 10);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const hills = buildRollingHills();
+  scene.add(hills.group);
+
+  const road = buildRoadRibbon(track, getThemeTex("countryside").road);
+  scene.add(road);
+  scene.add(buildStartArch(track));
+
+  const propGroup = new THREE.Group();
+  scene.add(propGroup);
+
+  // Collectible floating golden stars along the road
+  const starMeshes = [];
+  const starGeo = new THREE.OctahedronGeometry(0.95, 0);
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xFFD93D,
+    emissive: 0xFF9900,
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+    metalness: 0.3,
+  });
+  for (const st of simState.roadStars) {
+    const m = new THREE.Mesh(starGeo, starMat);
+    m.position.set(st.x, 1.35, st.z);
+    m.castShadow = true;
+    scene.add(m);
+    starMeshes.push(m);
+  }
+
+  const clouds = new THREE.Group();
+  for (const [cx, cy, cz, sc] of [[-40,36,-60,2.3],[60,40,-95,2.7],[135,34,-10,2.2],[85,42,105,2.5],[-35,38,80,2.0],[35,44,15,2.0],[110,36,-80,2.4]]) {
+    clouds.add(buildCloud(cx, cy, cz, sc));
+  }
+  scene.add(clouds);
+
+  const texLeft = texLoader.load('./art/textures/turn_arrow_left.png');
+  texLeft.colorSpace = THREE.SRGBColorSpace;
+  const texRight = texLoader.load('./art/textures/turn_arrow_right.png');
+  texRight.colorSpace = THREE.SRGBColorSpace;
+
+  const decals = {};
+  for (const name of ['star', 'heart', 'circle', 'triangle', 'lightning']) {
+    const t = texLoader.load(`./art/textures/decal_${name}.png`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    decals[name] = t;
+  }
+
+  function placeHeroLandmarks(themeId, heroScene) {
+    if (themeId !== activeThemeId || !heroScene) return;
+    const t = THEMES[themeId];
+    // Place 4 hero landmarks prominently around the loop (including one right near start!)
+    const spots = [
+      { s: 24, side: 1, off: 10.5 },
+      { s: track.totalLength * 0.28, side: -1, off: 11.5 },
+      { s: track.totalLength * 0.56, side: 1, off: 11.5 },
+      { s: track.totalLength * 0.82, side: -1, off: 11.0 },
+    ];
+    for (const sp of spots) {
+      const sample = track.sampleAtDistance(sp.s);
+      const px = sample.x + sample.rx * sp.side * (track.roadWidth * 0.5 + sp.off);
+      const pz = sample.z + sample.rz * sp.side * (track.roadWidth * 0.5 + sp.off);
+      const near = track.closestPoint(px, pz);
+      if (near.distance < track.roadWidth * 0.5 + 5.5) continue;
+      const clone = heroScene.clone(true);
+      clone.scale.setScalar(t.heroScale ?? 1.4);
+      clone.position.set(px, 0, pz);
+      clone.rotation.y = Math.atan2(sample.x - px, sample.z - pz);
+      propGroup.add(clone);
+    }
+  }
+
+  function populateProps(themeId) {
+    while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
+    const builders = {
+      countryside: buildCountrysideProp,
+      city: buildCityProp,
+      beach: buildBeachProp,
+      dino: buildDinoProp,
+    };
+    const makeProp = builders[themeId] || buildCountrysideProp;
+    let idx = 0;
+    for (let s = 14; s < track.totalLength - 10; s += 16) {
+      const sample = track.sampleAtDistance(s);
+      for (const side of [-1, 1]) {
+        idx++;
+        const offset = track.roadWidth * 0.5 + 8.0 + ((idx * 17) % 10);
+        const px = sample.x + sample.rx * side * offset;
+        const pz = sample.z + sample.rz * side * offset;
+        const near = track.closestPoint(px, pz);
+        if (near.distance < track.roadWidth * 0.5 + 5.8) continue;
+        const prop = makeProp(idx);
+        prop.position.set(px, 0, pz);
+        prop.rotation.y = Math.atan2(sample.x - px, sample.z - pz);
+        propGroup.add(prop);
+      }
+    }
+
+    const t = THEMES[themeId];
+    if (t.heroGlb) {
+      if (heroCache.has(t.heroGlb)) {
+        placeHeroLandmarks(themeId, heroCache.get(t.heroGlb));
+      } else {
+        gltfLoader.load(t.heroGlb, (gltf) => {
+          gltf.scene.traverse((o) => {
+            if (o.isMesh) {
+              o.castShadow = true;
+              o.receiveShadow = true;
+            }
+          });
+          heroCache.set(t.heroGlb, gltf.scene);
+          placeHeroLandmarks(themeId, gltf.scene);
+        }, undefined, () => {});
+      }
+    }
+  }
+
+  function setTheme(themeId) {
+    const t = THEMES[themeId] || THEMES.countryside;
+    activeThemeId = t.id;
+    const tx = getThemeTex(t.id);
+    scene.background = tx.sky;
+    scene.fog = new THREE.Fog(t.fog, 115, 295);
+    hills.mat.color.setHex(t.hillColor);
+    hemi.color.setHex(t.hemiSky);
+    hemi.groundColor.setHex(t.hemiGround);
+    sun.color.setHex(t.sunColor);
+    sun.intensity = t.sunIntensity;
+    road.material.map = tx.road;
+    road.material.needsUpdate = true;
+    ground.material.map = tx.ground;
+    ground.material.needsUpdate = true;
+    populateProps(t.id);
+  }
+
+  function updateStars(roadStars, time) {
+    for (let i = 0; i < roadStars.length; i++) {
+      const m = starMeshes[i];
+      if (!m) continue;
+      m.visible = !roadStars[i].collected;
+      m.rotation.y = time * 2.2 + i;
+      m.position.y = 1.35 + Math.sin(time * 3.0 + i) * 0.25;
+    }
+  }
+
+  setTheme('countryside');
+
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars };
+}

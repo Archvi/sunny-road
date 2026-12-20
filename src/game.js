@@ -1,0 +1,595 @@
+import * as THREE from 'three';
+import { createTrack } from './track.js';
+import { createSimState, stepSim, applyTuning } from './sim.js';
+import {
+  PALETTE,
+  loadCarOrFallback,
+  attachGuideTurnArrows,
+  updateCarRig,
+  setCarPaint,
+  setCarDecal,
+  setCarWheelSize,
+  setFirstPersonMode,
+} from './carBuilder.js';
+import { mountCharacter, updateMountedCharacter } from './characters.js';
+import { buildWorld, THEMES } from './worldBuilder.js';
+import { createAudio } from './audio.js';
+
+const params = new URLSearchParams(location.search);
+const startOverlayEarly = document.getElementById('start-overlay');
+const btnPlayEarly = document.getElementById('btn-play');
+if (params.get('autostart') === '1' && startOverlayEarly) {
+  startOverlayEarly.classList.add('hidden');
+}
+if (btnPlayEarly && startOverlayEarly) {
+  btnPlayEarly.addEventListener('click', () => startOverlayEarly.classList.add('hidden'));
+}
+const autoStart = params.get('autostart') === '1';
+const demoMode = params.get('demo') === '1';
+const initTheme = params.get('theme') || 'countryside';
+const initCam = params.get('cam') === 'first' ? 'first' : 'third';
+const initGarage = params.get('garage') === '1';
+
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.12, 460);
+
+const track = createTrack();
+const sim = createSimState(track);
+const world = buildWorld(scene, track, sim);
+const audio = createAudio();
+
+// Load Rig's .glb cars (with procedural fallback)
+const [playerRig, guideRig] = await Promise.all([
+  loadCarOrFallback('./art/car_player.glb', 'player', PALETTE.playerRed),
+  loadCarOrFallback('./art/car_guide.glb', 'guide', PALETTE.guideMint),
+]);
+scene.add(playerRig.root);
+scene.add(guideRig.root);
+attachGuideTurnArrows(guideRig, world.texLeft, world.texRight);
+
+// Default driver + roof topper + hood sticker
+let mountedDriver = await mountCharacter(playerRig, 'driver_bear');
+let mountedTopper = await mountCharacter(playerRig, 'star_antenna');
+setCarDecal(playerRig, world.decals.star);
+
+// State for Camera, Theme, and Kid Garage
+let cameraMode = initCam; // 'third' | 'first'
+let garageOpen = false;
+let currentTheme = THEMES[initTheme] ? initTheme : 'countryside';
+let lastSpokenTurn = 'none';
+let lastTurnSpokenAt = -10;
+
+// Input state (merged from keyboard, touch buttons, mobile tilt, and WS iPhone controller)
+const input = { steer: 0, throttle: 0, brake: 0, horn: false };
+const keys = new Set();
+let touchThrottle = 0;
+let touchBrake = 0;
+let remoteInput = { connected: false, steer: 0, throttle: 0, brake: 0 };
+let localTiltSteer = null;
+
+// --- UI References ---
+const starCountEl = document.getElementById('star-count');
+const turnBanner = document.getElementById('turn-banner');
+const turnBannerImg = document.getElementById('turn-banner-img');
+const startOverlay = document.getElementById('start-overlay');
+const btnGuide = document.getElementById('btn-guide');
+const btnCam = document.getElementById('btn-cam');
+const btnGarage = document.getElementById('btn-garage');
+const garageDrawer = document.getElementById('garage-drawer');
+const steamNote = document.getElementById('steam-note');
+const phoneModal = document.getElementById('phone-modal');
+const btnPhone = document.getElementById('btn-phone');
+const phoneUrlEl = document.getElementById('phone-url');
+const phoneStatusEl = document.getElementById('phone-status');
+const parentSummaryEl = document.getElementById('parent-summary');
+const practicedSkills = new Set();
+function recordSkill(label) {
+  practicedSkills.add(label);
+  if (parentSummaryEl) {
+    parentSummaryEl.innerHTML = `<strong>👩‍👧 Practiced Today:</strong> ${Array.from(practicedSkills).join(' • ')}`;
+  }
+}
+
+function setSteamNote(html, spoken = null) {
+  steamNote.innerHTML = `💡 <strong>Learning:</strong> ${html}`;
+  if (spoken) audio.speak(spoken);
+}
+
+function applyTheme(themeId, speakIt = false) {
+  if (!THEMES[themeId]) return;
+  currentTheme = themeId;
+  world.setTheme(themeId);
+  document.querySelectorAll('.theme-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.theme === themeId);
+  });
+  if (speakIt) audio.speak(THEMES[themeId].name);
+}
+
+function applyCameraMode(mode, speakIt = false) {
+  cameraMode = mode;
+  const isFirst = mode === 'first' && !garageOpen;
+  setFirstPersonMode(playerRig, isFirst);
+  btnCam.classList.toggle('active', mode === 'first');
+  if (speakIt) audio.speak(mode === 'first' ? 'Inside the car!' : 'Outside view!');
+}
+
+function setGarageOpen(open) {
+  garageOpen = open;
+  garageDrawer.classList.toggle('open', open);
+  document.body.classList.toggle('garage-open', open);
+  btnGarage.classList.toggle('active', open);
+  // Always show full exterior car while customizing in Garage
+  setFirstPersonMode(playerRig, !open && cameraMode === 'first');
+  if (open) audio.speak('Welcome to the Garage! Let us build your car!');
+}
+
+// Theme buttons
+document.querySelectorAll('.theme-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    applyTheme(btn.dataset.theme, true);
+  });
+});
+
+// Camera toggle button
+btnCam.addEventListener('click', () => {
+  audio.unlock();
+  applyCameraMode(cameraMode === 'third' ? 'first' : 'third', true);
+});
+
+// Garage toggle
+btnGarage.addEventListener('click', () => {
+  audio.unlock();
+  setGarageOpen(!garageOpen);
+});
+document.getElementById('btn-garage-close').addEventListener('click', () => setGarageOpen(false));
+
+// Paint Swatches
+function selectPaint(paintKey, colorName, noteHtml, spoken) {
+  const hex = PALETTE[paintKey];
+  if (hex == null) return;
+  setCarPaint(playerRig, hex);
+  document.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.paint === paintKey));
+  setSteamNote(noteHtml || `Color word: <strong>${colorName}</strong>!`, spoken || `${colorName} car!`);
+}
+document.querySelectorAll('.swatch').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    selectPaint(btn.dataset.paint, btn.dataset.name);
+  });
+});
+
+// Primary Color Mixing (STEAM Art!)
+const MIX_RECIPES = {
+  orange: { paint: 'playerOrange', name: 'Orange', note: 'Color Mixing: Red + Yellow = <strong>Orange</strong>!', speech: 'Red plus yellow makes orange!' },
+  green:  { paint: 'playerGreen',  name: 'Green',  note: 'Color Mixing: Blue + Yellow = <strong>Green</strong>!', speech: 'Blue plus yellow makes green!' },
+  purple: { paint: 'playerPurple', name: 'Purple', note: 'Color Mixing: Red + Blue = <strong>Purple</strong>!', speech: 'Red plus blue makes purple!' },
+};
+document.querySelectorAll('.mix-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const r = MIX_RECIPES[btn.dataset.mix];
+    if (r) { selectPaint(r.paint, r.name, r.note, r.speech); recordSkill(`Color Mixing (${r.name})`); }
+  });
+});
+
+// Wheel Size (STEAM Physics!)
+const WHEEL_NOTES = {
+  small:  { note: 'Physics: <strong>Small wheels</strong> turn super nimble and quick!', speech: 'Small wheels! Quick turns!' },
+  medium: { note: 'Physics: <strong>Medium wheels</strong> balance smooth speed and turning!', speech: 'Medium wheels! Smooth ride!' },
+  big:    { note: 'Physics: <strong>Big monster wheels</strong> lift the car high and roll over bumps!', speech: 'Big wheels roll smoothly over bumps!' },
+};
+document.querySelectorAll('#wheel-row .choice-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const sz = btn.dataset.wheel;
+    applyTuning(sim, { wheelSize: sz });
+    setCarWheelSize(playerRig, sz);
+    document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    const info = WHEEL_NOTES[sz];
+    if (info) { setSteamNote(info.note, info.speech); recordSkill(`Wheel Physics (${sz})`); }
+  });
+});
+
+// Speed Tier 1-2-3 (Counting + Animals!)
+const SPEED_NOTES = {
+  1: { note: 'Counting 1: <strong>Turtle Speed</strong> — gentle & easy for little drivers!', speech: 'One! Turtle speed, nice and slow!' },
+  2: { note: 'Counting 2: <strong>Bunny Speed</strong> — bouncy cruising speed!', speech: 'Two! Bunny speed!' },
+  3: { note: 'Counting 3: <strong>Cheetah Speed</strong> — super fast zoom!', speech: 'Three! Cheetah speed, zoom!' },
+};
+document.querySelectorAll('#speed-row .choice-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const tier = Number(btn.dataset.speed);
+    applyTuning(sim, { engineTier: tier });
+    document.querySelectorAll('#speed-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    const info = SPEED_NOTES[tier];
+    if (info) setSteamNote(info.note, info.speech);
+  });
+});
+
+// Shape Stickers (Geometry!)
+const DECAL_NOTES = {
+  star:      { note: 'Shapes: A <strong>Star</strong> has 5 bright points!', speech: 'Star!' },
+  heart:     { note: 'Shapes: A <strong>Heart</strong> is warm and friendly!', speech: 'Heart!' },
+  circle:    { note: 'Shapes: A <strong>Circle</strong> is round just like our wheels!', speech: 'Circle!' },
+  triangle:  { note: 'Shapes: A <strong>Triangle</strong> has 3 straight sides!', speech: 'Triangle!' },
+  lightning: { note: 'Shapes: A <strong>Lightning</strong> bolt zig-zags fast!', speech: 'Lightning bolt!' },
+};
+document.querySelectorAll('#decal-row .choice-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const d = btn.dataset.decal;
+    setCarDecal(playerRig, world.decals[d]);
+    document.querySelectorAll('#decal-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    const info = DECAL_NOTES[d];
+    if (info) setSteamNote(info.note, info.speech);
+  });
+});
+
+// Drivers (.glb characters) & Roof Toppers
+document.querySelectorAll('#driver-row .choice-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    audio.unlock();
+    const id = btn.dataset.driver;
+    mountedDriver = await mountCharacter(playerRig, id);
+    setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
+    document.querySelectorAll('#driver-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    const label = id.replace('driver_', '');
+    setSteamNote(`Driver: <strong>${label[0].toUpperCase() + label.slice(1)}</strong> is ready to steer!`, `${label} is driving!`);
+  });
+});
+document.querySelectorAll('#topper-row .choice-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    audio.unlock();
+    const id = btn.dataset.topper;
+    mountedTopper = await mountCharacter(playerRig, id);
+    setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
+    document.querySelectorAll('#topper-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    const name = id === 'none' ? 'No topper' : id.replace('_', ' ');
+    setSteamNote(`Roof Topper: <strong>${name}</strong>!`, id === 'none' ? 'Clean roof!' : name);
+  });
+});
+
+// Phone Modal (keeps main HUD clean)
+btnPhone.addEventListener('click', () => phoneModal.classList.add('open'));
+document.getElementById('btn-share-link')?.addEventListener('click', async (e) => {
+  const shareUrl = location.href.split('?')[0];
+  try {
+    if (navigator.share) await navigator.share({ title: 'Sunny Road — 3D Kids Car Game', url: shareUrl });
+    else if (navigator.clipboard) await navigator.clipboard.writeText(shareUrl);
+    e.target.textContent = '✅ Link Copied!';
+    setTimeout(() => { e.target.textContent = '🔗 Share with a Friend'; }, 1800);
+  } catch {}
+});
+document.getElementById('btn-phone-close').addEventListener('click', () => phoneModal.classList.remove('open'));
+phoneModal.addEventListener('click', (e) => { if (e.target === phoneModal) phoneModal.classList.remove('open'); });
+
+// Driving Controls
+function bindHold(id, onDown, onUp) {
+  const el = document.getElementById(id);
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); onDown(); });
+  const up = () => onUp();
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+}
+bindHold('btn-go', () => { touchThrottle = 1; }, () => { touchThrottle = 0; });
+bindHold('btn-stop', () => { touchBrake = 1; }, () => { touchBrake = 0; });
+document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  audio.unlock();
+  audio.playHorn();
+  if (mountedDriver) mountedDriver.cheerTimer = 1.2;
+});
+btnGuide.addEventListener('click', () => {
+  audio.unlock();
+  sim.guideEnabled = !sim.guideEnabled;
+  guideRig.root.visible = sim.guideEnabled;
+  btnGuide.classList.toggle('dimmed', !sim.guideEnabled);
+});
+
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'Space') { audio.unlock(); audio.playHorn(); }
+  if (e.code === 'KeyG') btnGuide.click();
+  if (e.code === 'KeyV') btnCam.click();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+// Optional local mobile tilt steering when playing directly on iPhone (AirPlay Mirroring)
+async function enableLocalTilt() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') return;
+    } catch { return; }
+  }
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.beta == null) return;
+    const isLandscape = window.innerWidth > window.innerHeight;
+    const angle = isLandscape ? e.beta : (e.gamma ?? 0);
+    const dead = 5;
+    let s = 0;
+    if (Math.abs(angle) > dead) {
+      s = Math.max(-1, Math.min(1, (Math.sign(angle) * (Math.abs(angle) - dead)) / 40));
+    }
+    localTiltSteer = s;
+  });
+}
+
+function startGame() {
+  audio.unlock();
+  enableLocalTilt();
+  startOverlay.classList.add('hidden');
+}
+document.getElementById('btn-play').addEventListener('click', startGame);
+
+// Apply URL params (for deterministic testing & demos)
+applyTheme(currentTheme, false);
+applyCameraMode(cameraMode, false);
+if (initGarage) setGarageOpen(true);
+if (autoStart) startOverlay.classList.add('hidden');
+
+// WebSocket connection for dual-screen iPhone Steering Wheel (/controller)
+// Quietly caps retries so solo play / static hosting never spams console errors.
+let ws = null;
+let wsFailures = 0;
+const isStaticHost = location.hostname.endsWith('github.io');
+if (isStaticHost) {
+  const qrImg = document.getElementById('phone-qr');
+  if (qrImg && qrImg.parentElement) qrImg.parentElement.style.display = 'none';
+  if (phoneUrlEl) phoneUrlEl.textContent = location.href.split('?')[0];
+  if (phoneStatusEl) phoneStatusEl.textContent = '📱 Tilt your iPhone sideways to steer, or AirPlay to your TV!';
+}
+function connectWS(force = false) {
+  if (isStaticHost) return;
+  if (force) wsFailures = 0;
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+  if (wsFailures >= 2) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  try {
+    ws = new WebSocket(`${proto}//${location.host}`);
+  } catch {
+    wsFailures = 2;
+    return;
+  }
+  let opened = false;
+  ws.addEventListener('open', () => {
+    opened = true;
+    wsFailures = 0;
+    ws.send(JSON.stringify({ type: 'register', role: 'display' }));
+  });
+  ws.addEventListener('message', (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'server_info') {
+      phoneUrlEl.textContent = msg.controllerUrl;
+      const qrEl = document.getElementById('phone-qr');
+      if (qrEl) qrEl.src = `/api/qr?text=${encodeURIComponent(msg.controllerUrl)}`;
+    } else if (msg.type === 'controller_status') {
+      remoteInput.connected = msg.connected;
+      document.body.classList.toggle('tv-mode', msg.connected);
+      btnPhone.classList.toggle('connected', msg.connected);
+      phoneStatusEl.textContent = msg.connected ? '✅ iPhone Steering Wheel Connected!' : 'Waiting for phone...';
+      if (msg.connected) startOverlay.classList.add('hidden');
+    } else if (msg.type === 'control') {
+      remoteInput.steer = msg.steer ?? 0;
+      remoteInput.throttle = msg.throttle ?? 0;
+      remoteInput.brake = msg.brake ?? 0;
+      if (msg.horn) {
+        audio.unlock();
+        audio.playHorn();
+        if (mountedDriver) mountedDriver.cheerTimer = 1.2;
+      }
+      if (msg.toggleGuide) btnGuide.click();
+    }
+  });
+  ws.addEventListener('close', () => {
+    if (!opened) wsFailures += 1;
+    if (wsFailures < 2) setTimeout(() => connectWS(false), opened ? 2000 : 4000);
+  });
+}
+connectWS();
+btnPhone.addEventListener('click', () => connectWS(true));
+
+// Camera helper vectors
+const camPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+const desiredCam = new THREE.Vector3();
+const desiredLook = new THREE.Vector3();
+const worldCockpitPos = new THREE.Vector3();
+const worldForward = new THREE.Vector3();
+let lastTime = performance.now();
+let lastBlinkState = false;
+let lastWsPush = 0;
+
+if (demoMode) {
+  for (let i = 0; i < 140; i++) {
+    stepSim(sim, track, { throttle: 1, steer: 0, brake: 0 }, 1 / 60);
+  }
+}
+
+function updateInput() {
+  let kSteer = 0;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) kSteer -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) kSteer += 1;
+  let kThrottle = (keys.has('ArrowUp') || keys.has('KeyW')) ? 1 : 0;
+  let kBrake = (keys.has('ArrowDown') || keys.has('KeyS')) ? 1 : 0;
+
+  if (garageOpen) {
+    input.steer = 0;
+    input.throttle = 0;
+    input.brake = 1;
+    return;
+  }
+
+  if (remoteInput.connected) {
+    input.steer = remoteInput.steer;
+    input.throttle = remoteInput.throttle;
+    input.brake = remoteInput.brake;
+  } else {
+    input.steer = kSteer !== 0 ? kSteer : (localTiltSteer ?? 0);
+    input.throttle = Math.max(kThrottle, touchThrottle, demoMode ? 1 : 0);
+    input.brake = Math.max(kBrake, touchBrake);
+  }
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  updateInput();
+  stepSim(sim, track, input, dt);
+
+  if (sim.lastEvent) {
+    if (sim.lastEvent.type === 'star_collected') {
+      starCountEl.textContent = `${sim.lastEvent.count} / 10`;
+      audio.playStarChime(sim.lastEvent.count); recordSkill(`Counting 1-${Math.max(sim.lastEvent.count, 1)}`);
+      if (mountedDriver) mountedDriver.cheerTimer = 1.4;
+    } else if (sim.lastEvent.type === 'lap_complete') {
+      audio.playLapChime();
+      if (mountedDriver) mountedDriver.cheerTimer = 1.6;
+    }
+  }
+
+  // Sync Player Car
+  playerRig.root.position.set(sim.player.x, 0, sim.player.z);
+  playerRig.root.rotation.y = sim.player.heading;
+  updateCarRig(playerRig, {
+    wheelSpin: sim.player.wheelSpin,
+    steer: sim.player.steer,
+    turnSignal: Math.abs(sim.player.steer) > 0.35 ? (sim.player.steer < 0 ? 'left' : 'right') : 'none',
+    blinkOn: sim.guide.blinkOn,
+    dashTurnSignal: sim.guideEnabled ? sim.guide.turnSignal : 'none',
+    dashBlinkOn: sim.guide.blinkOn,
+    time: sim.time,
+  });
+
+  // Sync Guide Car
+  guideRig.root.position.set(sim.guide.x, 0, sim.guide.z);
+  guideRig.root.rotation.y = sim.guide.heading;
+  updateCarRig(guideRig, {
+    wheelSpin: sim.guide.wheelSpin,
+    steer: sim.guide.turnSignal === 'left' ? -0.45 : sim.guide.turnSignal === 'right' ? 0.45 : 0,
+    turnSignal: sim.guide.turnSignal,
+    blinkOn: sim.guide.blinkOn,
+    time: sim.time,
+  });
+
+  updateMountedCharacter(mountedDriver, { steer: sim.player.steer, speed: sim.player.speed, time: sim.time, dt });
+  updateMountedCharacter(mountedTopper, { steer: sim.player.steer, speed: sim.player.speed, time: sim.time, dt });
+  world.updateStars(sim.roadStars, sim.time);
+
+  // Spoken Left/Right spatial cues + Blinker tick
+  if (sim.guideEnabled && sim.guide.turnSignal !== 'none' && !garageOpen) {
+    if (sim.guide.blinkOn && !lastBlinkState) audio.playBlinkerTick(true);
+    if (sim.guide.turnSignal !== lastSpokenTurn && sim.time - lastTurnSpokenAt > 4.0) {
+      audio.speak(sim.guide.turnSignal === 'left' ? 'Turn left!' : 'Turn right!'); recordSkill('Left / Right Directions');
+      lastSpokenTurn = sim.guide.turnSignal;
+      lastTurnSpokenAt = sim.time;
+    }
+    turnBanner.style.display = 'flex';
+    turnBannerImg.src = sim.guide.turnSignal === 'left'
+      ? './art/textures/turn_arrow_left.png'
+      : './art/textures/turn_arrow_right.png';
+  } else {
+    turnBanner.style.display = 'none';
+    if (sim.guide.turnSignal === 'none') lastSpokenTurn = 'none';
+  }
+  lastBlinkState = sim.guide.blinkOn;
+
+  // Drift fluffy clouds gently
+  world.clouds.rotation.y = sim.time * 0.008;
+
+  // Camera modes: Garage Hero Orbit, 1st-Person Cockpit, or 3rd-Person Chase
+  const fx = -Math.sin(sim.player.heading);
+  const fz = -Math.cos(sim.player.heading);
+
+  if (garageOpen) {
+    // Close-up 3/4 hero showcase shifted left of the Garage drawer
+    const orbit = sim.player.heading - 0.62 + Math.sin(sim.time * 0.35) * 0.12;
+    const rx = Math.cos(sim.player.heading);
+    const rz = -Math.sin(sim.player.heading);
+    desiredCam.set(
+      sim.player.x - Math.sin(orbit) * 5.6 + rx * 1.6,
+      2.25,
+      sim.player.z - Math.cos(orbit) * 5.6 + rz * 1.6
+    );
+    desiredLook.set(sim.player.x + rx * 1.9, 0.85, sim.player.z + rz * 1.9);
+    if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
+      camPos.copy(desiredCam);
+      camLook.copy(desiredLook);
+    } else {
+      camPos.lerp(desiredCam, Math.min(1, dt * 7));
+      camLook.lerp(desiredLook, Math.min(1, dt * 9));
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+  } else if (cameraMode === 'first') {
+    playerRig.root.updateMatrixWorld(true);
+    if (playerRig.cockpitCamAnchor) {
+      playerRig.cockpitCamAnchor.getWorldPosition(worldCockpitPos);
+    } else {
+      worldCockpitPos.set(sim.player.x, 1.15, sim.player.z);
+    }
+    // Lift slightly above wheel rim & back 0.22m so steering wheel sits in lower third with clear road view
+    worldCockpitPos.y += 0.28;
+    worldCockpitPos.x -= fx * 0.22;
+    worldCockpitPos.z -= fz * 0.22;
+    worldForward.set(fx, -0.09, fz).normalize();
+    camera.position.copy(worldCockpitPos);
+    camera.lookAt(
+      worldCockpitPos.x + worldForward.x * 18,
+      worldCockpitPos.y + worldForward.y * 18,
+      worldCockpitPos.z + worldForward.z * 18
+    );
+  } else {
+    desiredCam.set(sim.player.x - fx * 9.2, 4.4, sim.player.z - fz * 9.2);
+    desiredLook.set(sim.player.x + fx * 6.5, 1.1, sim.player.z + fz * 6.5);
+    if (sim.time < 0.05) {
+      camPos.copy(desiredCam);
+      camLook.copy(desiredLook);
+    } else {
+      camPos.lerp(desiredCam, Math.min(1, dt * 5.5));
+      camLook.lerp(desiredLook, Math.min(1, dt * 7.5));
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+  }
+
+  // Push HUD state to connected iPhone controller at 12Hz
+  if (ws && ws.readyState === 1 && now - lastWsPush > 80) {
+    lastWsPush = now;
+    ws.send(JSON.stringify({
+      type: 'hud',
+      turnSignal: sim.guideEnabled ? sim.guide.turnSignal : 'none',
+      blinkOn: sim.guide.blinkOn,
+      stars: sim.stars,
+      starCycle: sim.starCountCycle,
+      speed: Math.round(sim.player.speed),
+      guideEnabled: sim.guideEnabled,
+    }));
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);

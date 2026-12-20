@@ -1,0 +1,365 @@
+// Toy-diorama Three.js car rig supporting Rig's .glb cars (car_player.glb / car_guide.glb)
+// with procedural fallback, 1st-person cockpit mode, 6 glossy paint colors, wheel scaling,
+// and hood shape decals.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export const PALETTE = {
+  playerRed: 0xE84A43,
+  playerBlue: 0x3B9AE1,
+  playerYellow: 0xF6C844,
+  playerGreen: 0x4CC764,
+  playerPurple: 0x9B6BFF,
+  playerOrange: 0xFF8C42,
+  cream: 0xFFF8EA,
+  rubber: 0x2F343A,
+  chrome: 0xDCE3EA,
+  glass: 0xBFE6F7,
+  guideMint: 0x36B59F,
+  amberOn: 0xFFB020,
+  amberEmissive: 0xFF9900,
+  amberOff: 0xB87A28,
+  headlight: 0xFFFBE6,
+  taillight: 0xE53935,
+};
+
+function makeWheel(radius, width, name) {
+  const g = new THREE.Group();
+  g.name = name;
+  g.rotation.order = 'YXZ';
+  const tireMat = new THREE.MeshStandardMaterial({ color: PALETTE.rubber, roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: PALETTE.chrome, roughness: 0.35, metalness: 0.45 });
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 20), tireMat);
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  g.add(tire);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.03, 16), rimMat);
+  hub.rotation.z = Math.PI / 2;
+  g.add(hub);
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(width + 0.05, radius * 0.85, 0.09), tireMat);
+  g.add(spoke);
+  return g;
+}
+
+function makeLamp(color, emissive, size, name) {
+  const mat = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0.0, roughness: 0.25, metalness: 0.1 });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 12), mat);
+  mesh.scale.set(1.0, 0.9, 0.65);
+  mesh.name = name;
+  return mesh;
+}
+
+function ensureHoodDecal(root) {
+  let decal = root.getObjectByName('hood_decal');
+  if (decal) return decal;
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  decal = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), mat);
+  decal.name = 'hood_decal';
+  decal.rotation.x = -Math.PI / 2;
+  decal.position.set(0, 0.96, -0.98);
+  const host = root.getObjectByName('chassis_group') || root;
+  host.add(decal);
+  return decal;
+}
+
+function ensureDashBlinkers(root) {
+  let l = root.getObjectByName('dash_blink_l');
+  let r = root.getObjectByName('dash_blink_r');
+  if (!l || !r) {
+    l = makeLamp(PALETTE.amberOff, PALETTE.amberEmissive, 0.048, 'dash_blink_l');
+    l.position.set(-0.28, 0.98, -0.46);
+    r = makeLamp(PALETTE.amberOff, PALETTE.amberEmissive, 0.048, 'dash_blink_r');
+    r.position.set(0.28, 0.98, -0.46);
+    const host = root.getObjectByName('chassis_group') || root;
+    host.add(l, r);
+  }
+  return { l, r };
+}
+
+export function buildProceduralCar(kind = 'player', paintHex = null) {
+  const isGuide = kind === 'guide';
+  const W = isGuide ? 1.70 : 1.80;
+  const H = isGuide ? 1.55 : 1.45;
+  const L = isGuide ? 3.00 : 3.10;
+  const wheelR = isGuide ? 0.36 : 0.38;
+  const wheelbase = isGuide ? 1.85 : 1.90;
+  const bodyColor = paintHex ?? (isGuide ? PALETTE.guideMint : PALETTE.playerRed);
+
+  const root = new THREE.Group();
+  root.name = isGuide ? 'car_guide' : 'car_player';
+  const chassisGroup = new THREE.Group();
+  chassisGroup.name = 'chassis_group';
+  root.add(chassisGroup);
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.28, metalness: 0.12 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.32, metalness: 0.08 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: PALETTE.chrome, roughness: 0.35, metalness: 0.45 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: PALETTE.glass, roughness: 0.12, transparent: true, opacity: 0.42 });
+
+  const bodyPaint = new THREE.Group();
+  bodyPaint.name = 'body_paint';
+  chassisGroup.add(bodyPaint);
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.56, L - 0.18), bodyMat);
+  chassis.position.set(0, wheelR + 0.24, 0);
+  chassis.castShadow = true;
+  chassis.receiveShadow = true;
+  bodyPaint.add(chassis);
+
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(W - 0.22, 0.22, 0.92), bodyMat);
+  hood.position.set(0, wheelR + 0.46, -L * 0.28);
+  hood.castShadow = true;
+  bodyPaint.add(hood);
+
+  const cabinGroup = new THREE.Group();
+  cabinGroup.name = 'cabin_group';
+  chassisGroup.add(cabinGroup);
+
+  const cabinY = wheelR + 0.50;
+  const cabinH = H - cabinY;
+  const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, cabinH * 0.84, L * 0.50), glassMat);
+  cabinGlass.position.set(0, cabinY + cabinH * 0.42, 0.10);
+  cabinGroup.add(cabinGlass);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78 + 0.08, 0.14, L * 0.50 + 0.08), creamMat);
+  roof.position.set(0, H - 0.07, 0.10);
+  roof.castShadow = true;
+  cabinGroup.add(roof);
+
+  if (!isGuide) {
+    const wheelPivot = new THREE.Group();
+    wheelPivot.name = 'cockpit_wheel';
+    wheelPivot.position.set(0, wheelR + 0.56, -0.40);
+    wheelPivot.rotation.x = -0.35;
+    wheelPivot.add(new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 10, 24), new THREE.MeshStandardMaterial({ color: 0x262B31 })));
+    chassisGroup.add(wheelPivot);
+  }
+
+  const bumperGeo = new THREE.BoxGeometry(W * 0.86, 0.16, 0.18);
+  const fb = new THREE.Mesh(bumperGeo, chromeMat);
+  fb.position.set(0, wheelR + 0.06, -L * 0.50);
+  const rb = new THREE.Mesh(bumperGeo, chromeMat);
+  rb.position.set(0, wheelR + 0.06, L * 0.50);
+  chassisGroup.add(fb, rb);
+
+  const blinkSize = isGuide ? 0.18 : 0.11;
+  for (const [name, x, y, z] of [
+    ['blinker_fl', -W * 0.43, wheelR + 0.34, -L * 0.46],
+    ['blinker_fr',  W * 0.43, wheelR + 0.34, -L * 0.46],
+    ['blinker_rl', -W * 0.43, wheelR + 0.38,  L * 0.47],
+    ['blinker_rr',  W * 0.43, wheelR + 0.38,  L * 0.47],
+  ]) {
+    const lamp = makeLamp(PALETTE.amberOff, PALETTE.amberEmissive, blinkSize, name);
+    lamp.position.set(x, y, z);
+    chassisGroup.add(lamp);
+  }
+
+  const trackHalf = W * 0.48;
+  for (const [name, x, z] of [
+    ['wheel_fl', -trackHalf, -wheelbase * 0.5],
+    ['wheel_fr',  trackHalf, -wheelbase * 0.5],
+    ['wheel_rl', -trackHalf,  wheelbase * 0.5],
+    ['wheel_rr',  trackHalf,  wheelbase * 0.5],
+  ]) {
+    const w = makeWheel(wheelR, 0.28, name);
+    w.position.set(x, wheelR, z);
+    root.add(w);
+  }
+
+  const addAnchor = (parent, name, x, y, z) => {
+    const a = new THREE.Group();
+    a.name = name;
+    a.position.set(x, y, z);
+    parent.add(a);
+  };
+  addAnchor(chassisGroup, 'turn_arrow_anchor', 0, 1.70, 1.15);
+  addAnchor(chassisGroup, 'cockpit_cam_anchor', 0, 1.05, -0.15);
+  addAnchor(cabinGroup, 'character_seat_anchor', 0, 0.58, 0.05);
+  addAnchor(cabinGroup, 'character_roof_anchor', 0, H, 0.10);
+
+  return bindCarRig(root, wheelR);
+}
+
+export function bindCarRig(root, baseWheelR = 0.38) {
+  const find = (name) => root.getObjectByName(name) || null;
+  const hoodDecal = ensureHoodDecal(root);
+  const dashBlink = ensureDashBlinkers(root);
+  const wheels = {
+    fl: find('wheel_fl'),
+    fr: find('wheel_fr'),
+    rl: find('wheel_rl'),
+    rr: find('wheel_rr'),
+  };
+  const wheelBaseY = {};
+  for (const [k, w] of Object.entries(wheels)) {
+    if (w) {
+      w.rotation.order = 'YXZ';
+      wheelBaseY[k] = w.position.y;
+    }
+  }
+  const rig = {
+    root,
+    baseWheelR,
+    wheelBaseY,
+    chassisGroup: find('chassis_group'),
+    cabinGroup: find('cabin_group') || find('cabin_upper'),
+    bodyPaint: find('body_paint'),
+    hoodDecal,
+    dashWheel: find('cockpit_wheel') || find('dash_wheel'),
+    dashBlinkL: dashBlink.l,
+    dashBlinkR: dashBlink.r,
+    wheels,
+    blinkers: {
+      fl: find('blinker_fl'),
+      fr: find('blinker_fr'),
+      rl: find('blinker_rl'),
+      rr: find('blinker_rr'),
+    },
+    turnArrowAnchor: find('turn_arrow_anchor'),
+    cockpitCamAnchor: find('cockpit_cam_anchor'),
+    seatAnchor: find('character_seat_anchor'),
+    roofAnchor: find('character_roof_anchor'),
+    turnSprites: null,
+  };
+  return rig;
+}
+
+export function setCarPaint(rig, hexColor) {
+  if (!rig.bodyPaint) return;
+  rig.bodyPaint.traverse((obj) => {
+    if (obj.isMesh && obj.material && obj.material.color) {
+      obj.material.color.setHex(hexColor);
+    }
+  });
+}
+
+export function setCarDecal(rig, texture) {
+  if (!rig.hoodDecal) return;
+  if (!texture) {
+    rig.hoodDecal.material.map = null;
+    rig.hoodDecal.material.opacity = 0;
+  } else {
+    rig.hoodDecal.material.map = texture;
+    rig.hoodDecal.material.opacity = 1;
+  }
+  rig.hoodDecal.material.needsUpdate = true;
+}
+
+export function setCarWheelSize(rig, wheelSize = 'medium') {
+  const scaleMap = { small: 0.79, medium: 1.0, big: 1.28 };
+  const s = scaleMap[wheelSize] ?? 1.0;
+  const deltaY = rig.baseWheelR * (s - 1.0);
+  for (const [k, w] of Object.entries(rig.wheels)) {
+    if (!w) continue;
+    w.scale.setScalar(s);
+    w.position.y = (rig.wheelBaseY[k] ?? rig.baseWheelR) + deltaY;
+  }
+  if (rig.chassisGroup) {
+    rig.chassisGroup.position.y = deltaY;
+  }
+}
+
+export function setFirstPersonMode(rig, isFirstPerson) {
+  if (rig.cabinGroup) {
+    rig.cabinGroup.visible = !isFirstPerson;
+  }
+  if (rig.seatAnchor) {
+    rig.seatAnchor.visible = !isFirstPerson;
+  }
+  if (rig.roofAnchor) {
+    rig.roofAnchor.visible = !isFirstPerson;
+  }
+}
+
+export function attachGuideTurnArrows(rig, texLeft, texRight) {
+  if (!rig.turnArrowAnchor) return;
+  const makeSprite = (tex) => {
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(1.65, 1.15, 1);
+    sp.visible = false;
+    return sp;
+  };
+  const left = makeSprite(texLeft);
+  const right = makeSprite(texRight);
+  left.position.set(-0.35, 0.35, 0);
+  right.position.set(0.35, 0.35, 0);
+  rig.turnArrowAnchor.add(left);
+  rig.turnArrowAnchor.add(right);
+  rig.turnSprites = { left, right };
+}
+
+export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none', blinkOn = false, dashTurnSignal = 'none', dashBlinkOn = false, time = 0 }) {
+  const steerRad = -steer * 0.45;
+  if (rig.wheels.fl) {
+    rig.wheels.fl.rotation.y = steerRad;
+    rig.wheels.fl.rotation.x = -wheelSpin;
+  }
+  if (rig.wheels.fr) {
+    rig.wheels.fr.rotation.y = steerRad;
+    rig.wheels.fr.rotation.x = -wheelSpin;
+  }
+  if (rig.wheels.rl) rig.wheels.rl.rotation.x = -wheelSpin;
+  if (rig.wheels.rr) rig.wheels.rr.rotation.x = -wheelSpin;
+
+  if (rig.dashWheel) {
+    rig.dashWheel.rotation.z = -steer * 1.15;
+  }
+
+  const setLamp = (lamp, on) => {
+    if (!lamp) return;
+    lamp.traverse((o) => {
+      if (o.isMesh && o.material) {
+        if (o.material.color) o.material.color.setHex(on ? PALETTE.amberOn : PALETTE.amberOff);
+        if ('emissiveIntensity' in o.material) {
+          if (o.material.emissive) o.material.emissive.setHex(PALETTE.amberEmissive);
+          o.material.emissiveIntensity = on ? 2.5 : 0.0;
+        }
+      }
+    });
+  };
+
+  setLamp(rig.blinkers.fl, turnSignal === 'left' && blinkOn);
+  setLamp(rig.blinkers.rl, turnSignal === 'left' && blinkOn);
+  setLamp(rig.blinkers.fr, turnSignal === 'right' && blinkOn);
+  setLamp(rig.blinkers.rr, turnSignal === 'right' && blinkOn);
+
+  setLamp(rig.dashBlinkL, dashTurnSignal === 'left' && dashBlinkOn);
+  setLamp(rig.dashBlinkR, dashTurnSignal === 'right' && dashBlinkOn);
+
+  if (rig.turnSprites) {
+    const pulse = 1.0 + 0.14 * Math.sin(time * 10);
+    rig.turnSprites.left.visible = turnSignal === 'left';
+    rig.turnSprites.right.visible = turnSignal === 'right';
+    if (turnSignal === 'left') {
+      rig.turnSprites.left.scale.set(1.65 * pulse, 1.15 * pulse, 1);
+      rig.turnSprites.left.material.opacity = blinkOn ? 1.0 : 0.55;
+    }
+    if (turnSignal === 'right') {
+      rig.turnSprites.right.scale.set(1.65 * pulse, 1.15 * pulse, 1);
+      rig.turnSprites.right.material.opacity = blinkOn ? 1.0 : 0.55;
+    }
+  }
+}
+
+export async function loadCarOrFallback(glbUrl, kind, paintHex) {
+  try {
+    const head = await fetch(glbUrl, { method: 'HEAD' });
+    if (head.ok) {
+      const loader = new GLTFLoader();
+      const gltf = await loader.loadAsync(glbUrl);
+      gltf.scene.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      const rig = bindCarRig(gltf.scene);
+      if (paintHex != null) setCarPaint(rig, paintHex);
+      return rig;
+    }
+  } catch {
+    // Fall back to procedural toy car
+  }
+  return buildProceduralCar(kind, paintHex);
+}

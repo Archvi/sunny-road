@@ -7,10 +7,10 @@ export const THEMES = {
   countryside: {
     id: 'countryside',
     name: 'Countryside Meadow',
-    road: '/art/textures/road_asphalt.png',
-    ground: '/art/textures/grass_meadow.png',
-    sky: '/art/textures/sky_gradient.png',
-    heroGlb: '/art/props/prop_barn.glb',
+    road: 'art/textures/road_asphalt.webp',
+    ground: 'art/textures/grass_meadow.webp',
+    sky: 'art/textures/sky_gradient.png',
+    heroGlb: 'art/props/prop_barn.glb',
     heroScale: 1.5,
     fog: 0xD9F2FF,
     hillColor: 0x76C873,
@@ -22,10 +22,10 @@ export const THEMES = {
   city: {
     id: 'city',
     name: 'Toy City',
-    road: '/art/textures/road_city.png',
-    ground: '/art/textures/ground_city.png',
-    sky: '/art/textures/sky_city.png',
-    heroGlb: '/art/props/prop_icecream_shop.glb',
+    road: 'art/textures/road_city.webp',
+    ground: 'art/textures/ground_city.webp',
+    sky: 'art/textures/sky_city.png',
+    heroGlb: 'art/props/prop_icecream_shop.glb',
     heroScale: 1.5,
     fog: 0xE6F3FF,
     hillColor: 0x9BD1E5,
@@ -37,10 +37,10 @@ export const THEMES = {
   beach: {
     id: 'beach',
     name: 'Sunny Beach',
-    road: '/art/textures/road_beach.png',
-    ground: '/art/textures/ground_beach.png',
-    sky: '/art/textures/sky_beach.png',
-    heroGlb: '/art/props/prop_lighthouse.glb',
+    road: 'art/textures/road_beach.webp',
+    ground: 'art/textures/ground_beach.webp',
+    sky: 'art/textures/sky_beach.png',
+    heroGlb: 'art/props/prop_lighthouse.glb',
     heroScale: 1.45,
     fog: 0xD8F8FF,
     hillColor: 0x5CC8DF,
@@ -52,10 +52,10 @@ export const THEMES = {
   dino: {
     id: 'dino',
     name: 'Dino Valley',
-    road: '/art/textures/road_dino.png',
-    ground: '/art/textures/ground_dino.png',
-    sky: '/art/textures/sky_dino.png',
-    heroGlb: '/art/props/prop_dino.glb',
+    road: 'art/textures/road_dino.webp',
+    ground: 'art/textures/ground_dino.webp',
+    sky: 'art/textures/sky_dino.png',
+    heroGlb: 'art/props/prop_dino.glb',
     heroScale: 1.45,
     fog: 0xE8F5D8,
     hillColor: 0x62B066,
@@ -370,9 +370,9 @@ export function buildWorld(scene, track, simState) {
   }
   scene.add(clouds);
 
-  const texLeft = texLoader.load('/art/textures/turn_arrow_left.png');
+  const texLeft = texLoader.load('art/textures/turn_arrow_left.png');
   texLeft.colorSpace = THREE.SRGBColorSpace;
-  const texRight = texLoader.load('/art/textures/turn_arrow_right.png');
+  const texRight = texLoader.load('art/textures/turn_arrow_right.png');
   texRight.colorSpace = THREE.SRGBColorSpace;
 
   const decals = {};
@@ -665,7 +665,7 @@ export function buildWorld(scene, track, simState) {
     }, undefined, () => {});
   };
   const lightRigs = (simState.roadEncounters?.lights || []).map((lt) => makeTrafficLightRig(lt));
-  loadRoadProp('/art/props/prop_traffic_light.glb', (sceneObj) => {
+  loadRoadProp('art/props/prop_traffic_light.glb', (sceneObj) => {
     const halfW = track.roadWidth * 0.5;
     lightRigs.forEach((rig) => {
       const m = sceneObj.clone(true);
@@ -695,7 +695,7 @@ export function buildWorld(scene, track, simState) {
     });
   });
   const encInit = simState.roadEncounters || {};
-  loadRoadProp('/art/props/prop_boost_pad.glb', (sceneObj) => {
+  loadRoadProp('art/props/prop_boost_pad.glb', (sceneObj) => {
     for (const bp of (encInit.boostPads || [])) {
       const m = sceneObj.clone(true);
       m.position.set(bp.x, 0.055, bp.z);
@@ -703,7 +703,7 @@ export function buildWorld(scene, track, simState) {
       encounterGroup.add(m);
     }
   });
-  loadRoadProp('/art/props/prop_puddle.glb', (sceneObj) => {
+  loadRoadProp('art/props/prop_puddle.glb', (sceneObj) => {
     for (const pd of (encInit.puddles || [])) {
       const m = sceneObj.clone(true);
       m.position.set(pd.x, 0.055, pd.z);
@@ -711,7 +711,7 @@ export function buildWorld(scene, track, simState) {
       encounterGroup.add(m);
     }
   });
-  loadRoadProp('/art/props/prop_ramp.glb', (sceneObj) => {
+  loadRoadProp('art/props/prop_ramp.glb', (sceneObj) => {
     for (const rm of (encInit.ramps || [])) {
       const m = sceneObj.clone(true);
       m.position.set(rm.x, 0.045, rm.z);
@@ -726,7 +726,7 @@ export function buildWorld(scene, track, simState) {
     return g;
   });
   const balloonPalette = [0xFF5D8F, 0xFFD93D, 0x4CC9F0];
-  loadRoadProp('/art/props/prop_road_balloon.glb', (sceneObj) => {
+  loadRoadProp('art/props/prop_road_balloon.glb', (sceneObj) => {
     balloonRigs.forEach((host, idx) => {
       const m = sceneObj.clone(true);
       const col = balloonPalette[idx % balloonPalette.length];
@@ -741,7 +741,7 @@ export function buildWorld(scene, track, simState) {
   });
   const helperRigs = (simState.roadEncounters?.helpers || []).map((h, i) => {
     const fallback = makeRoadsideHelperRig(h, i);
-    loadRoadProp('/art/props/prop_wave_duck.glb', (sceneObj) => {
+    loadRoadProp('art/props/prop_wave_duck.glb', (sceneObj) => {
       const m = sceneObj.clone(true);
       m.scale.setScalar(1.25);
       while (fallback.bodyRoot.children.length) fallback.bodyRoot.remove(fallback.bodyRoot.children[0]);

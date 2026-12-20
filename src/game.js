@@ -67,7 +67,7 @@ const audio = createAudio();
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
   loadCarOrFallback('art/car_player.glb?v=36', 'player', PALETTE.playerRed),
-  loadCarOrFallback('art/car_guide.glb', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('art/car_guide.glb?v=40', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);

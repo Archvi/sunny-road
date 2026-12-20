@@ -21,8 +21,9 @@ const btnPlayEarly = document.getElementById('btn-play');
 if (params.get('autostart') === '1' && startOverlayEarly) {
   startOverlayEarly.classList.add('hidden');
 }
+let earlyStarted = false;
 if (btnPlayEarly && startOverlayEarly) {
-  btnPlayEarly.addEventListener('click', () => startOverlayEarly.classList.add('hidden'));
+  btnPlayEarly.addEventListener('click', () => { earlyStarted = true; startOverlayEarly.classList.add('hidden'); });
 }
 const autoStart = params.get('autostart') === '1';
 const demoMode = params.get('demo') === '1';
@@ -347,7 +348,7 @@ document.getElementById('btn-play').addEventListener('click', startGame);
 applyTheme(currentTheme, false);
 applyCameraMode(cameraMode, false);
 if (initGarage) setGarageOpen(true);
-if (autoStart) startOverlay.classList.add('hidden');
+if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDrive(true); }
 
 // WebSocket connection for dual-screen iPhone Steering Wheel (/controller)
 // Quietly caps retries so solo play / static hosting never spams console errors.

@@ -6,6 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Sunny Road — 3D Kids Car Game</title>
+  <link rel="modulepreload" href="./vendor/three/build/three.module.min.js" />
+  <link rel="modulepreload" href="./vendor/three/build/three.core.min.js" />
   <link rel="preload" as="image" href="art/textures/turn_arrow_left.png" />
   <link rel="preload" as="image" href="art/textures/turn_arrow_right.png" />
   <style>
@@ -1024,8 +1026,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "/vendor/three/build/three.module.js",
-        "three/addons/": "/vendor/three/examples/jsm/"
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -1130,14 +1132,14 @@
         <button id="btn-hood-close" class="hood-close" aria-label="Close">✕</button>
       </div>
       <div class="hood-row" id="hood-slots">
-        <div class="hood-slot" data-slot="circle" title="Circle Slot"><span class="slot-shape">⭕</span><img src="art/textures/ui_part_gear.png" alt="Gear" /></div>
-        <div class="hood-slot" data-slot="square" title="Square Slot"><span class="slot-shape">🟦</span><img src="art/textures/ui_part_battery.png" alt="Battery" /></div>
-        <div class="hood-slot" data-slot="triangle" title="Triangle Slot"><span class="slot-shape">🔺</span><img src="art/textures/ui_part_spark.png" alt="Spark" /></div>
+        <div class="hood-slot" data-slot="circle" title="Circle Slot"><span class="slot-shape">⭕</span><img loading="lazy" decoding="async" src="art/textures/ui_part_gear.png" alt="Gear" /></div>
+        <div class="hood-slot" data-slot="square" title="Square Slot"><span class="slot-shape">🟦</span><img loading="lazy" decoding="async" src="art/textures/ui_part_battery.png" alt="Battery" /></div>
+        <div class="hood-slot" data-slot="triangle" title="Triangle Slot"><span class="slot-shape">🔺</span><img loading="lazy" decoding="async" src="art/textures/ui_part_spark.png" alt="Spark" /></div>
       </div>
       <div class="hood-row" id="hood-parts">
-        <button class="hood-part-btn" data-part="square" title="Square Battery"><img src="art/textures/ui_part_battery.png" alt="Battery" /></button>
-        <button class="hood-part-btn" data-part="triangle" title="Triangle Spark"><img src="art/textures/ui_part_spark.png" alt="Spark" /></button>
-        <button class="hood-part-btn" data-part="circle" title="Circle Gear"><img src="art/textures/ui_part_gear.png" alt="Gear" /></button>
+        <button class="hood-part-btn" data-part="square" title="Square Battery"><img loading="lazy" decoding="async" src="art/textures/ui_part_battery.png" alt="Battery" /></button>
+        <button class="hood-part-btn" data-part="triangle" title="Triangle Spark"><img loading="lazy" decoding="async" src="art/textures/ui_part_spark.png" alt="Spark" /></button>
+        <button class="hood-part-btn" data-part="circle" title="Circle Gear"><img loading="lazy" decoding="async" src="art/textures/ui_part_gear.png" alt="Gear" /></button>
       </div>
     </div>
     <!-- Tab 1: Mud-to-Sparkle Wash -->
@@ -1147,7 +1149,7 @@
         <span class="wash-dot" id="wash-dot-2">🫧</span>
         <span class="wash-dot" id="wash-dot-3">🫧</span>
       </div>
-      <button id="btn-rinse-hose" class="big-action-pill hose"><img src="art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
+      <button id="btn-rinse-hose" class="big-action-pill hose"><img loading="lazy" decoding="async" src="art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
       <button id="btn-splash-mud" class="big-action-pill mud">🟤 Mud!</button>
       <button class="next-step-pill" data-jump-tab="air">Next: Air →</button>
     </div>
@@ -1160,7 +1162,7 @@
           <div class="pump-bar-track"><div class="pump-bar-fill" id="pump-bar-fill" style="width:35%"></div></div>
         </div>
         <button id="btn-hold-pump" class="hold-pump-btn" title="Hold to Pump Tire">
-          <img src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
+          <img loading="lazy" decoding="async" src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
           <span id="hold-pump-text">HOLD TO PUMP!</span>
         </button>
         <button class="next-step-pill" data-jump-tab="fix">Next: Fix →</button>
@@ -1175,7 +1177,7 @@
           <div class="fix-step-sub" id="fix-step-sub">Tap the wobbly part inside the open hood</div>
         </div>
         <button id="btn-fix-action" class="fix-action-btn beat1">
-          <img id="fix-part-img" src="art/textures/ui_part_gear.png" alt="Part" />
+          <img loading="lazy" decoding="async" id="fix-part-img" src="art/textures/ui_part_gear.png" alt="Part" />
           <span id="fix-action-label">Tap to Remove</span>
         </button>
         <button id="btn-solar-charge-quick" class="next-step-pill" title="Solar Charge Boost">⚡ Charge</button>
@@ -1185,9 +1187,9 @@
     <!-- Tab 2: Instant Splash Paint + Color Mixing -->
     <div class="garage-subtray" data-panel="paint" id="paint-row">
       <div class="paint-group primary-group">
-        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img src="art/textures/ui_bucket_red.png" alt="Red" /></button>
-        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img src="art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
-        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img src="art/textures/ui_bucket_blue.png" alt="Blue" /></button>
+        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_red.png" alt="Red" /></button>
+        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
+        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_blue.png" alt="Blue" /></button>
         <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
           <span class="mix-dot" id="mix-slot-a"></span>
           <span>+</span>
@@ -1207,27 +1209,27 @@
     <!-- Style Sub-Tab 2: Wheels + Speed Tier (Low Side Camera Focus) -->
     <div class="garage-subtray" data-panel="wheels">
       <div id="wheel-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><img src="art/textures/ui_wheel_racing.png" alt="Racing" /><span class="wheel-pips">🛣️⚡⚡</span></span></button>
-        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><img src="art/textures/ui_wheel_classic.png" alt="Balanced" /><span class="wheel-pips">🛣️🌿</span></span></button>
-        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><img src="art/textures/ui_wheel_monster.png" alt="Monster" /><span class="wheel-pips">🌿⚡⚡</span></span></button>
+        <button class="choice-btn" data-wheel="small" title="Racing Wheels (Fast on Road)"><span class="wheel-pill"><img loading="lazy" decoding="async" src="art/textures/ui_wheel_racing.png" alt="Racing" /><span class="wheel-pips">🛣️⚡⚡</span></span></button>
+        <button class="choice-btn active" data-wheel="medium" title="All-Round Wheels"><span class="wheel-pill"><img loading="lazy" decoding="async" src="art/textures/ui_wheel_classic.png" alt="Balanced" /><span class="wheel-pips">🛣️🌿</span></span></button>
+        <button class="choice-btn" data-wheel="big" title="Monster Wheels (Plows Mud & Grass)"><span class="wheel-pill"><img loading="lazy" decoding="async" src="art/textures/ui_wheel_monster.png" alt="Monster" /><span class="wheel-pips">🌿⚡⚡</span></span></button>
       </div>
       <div class="tray-divider"></div>
       <div id="speed-row" class="checkup-group">
-        <button class="choice-btn" data-speed="1" title="Turtle Slow"><img src="art/textures/ui_speed_turtle.png" alt="Slow" /></button>
-        <button class="choice-btn active" data-speed="2" title="Bunny Medium"><img src="art/textures/ui_speed_bunny.png" alt="Medium" /></button>
-        <button class="choice-btn" data-speed="3" title="Cheetah Fast"><img src="art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
+        <button class="choice-btn" data-speed="1" title="Turtle Slow"><img loading="lazy" decoding="async" src="art/textures/ui_speed_turtle.png" alt="Slow" /></button>
+        <button class="choice-btn active" data-speed="2" title="Bunny Medium"><img loading="lazy" decoding="async" src="art/textures/ui_speed_bunny.png" alt="Medium" /></button>
+        <button class="choice-btn" data-speed="3" title="Cheetah Fast"><img loading="lazy" decoding="async" src="art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
       </div>
     </div>
 
     <!-- Style Sub-Tab 3: Driver + Topper + Hood Sticker (Cockpit Camera Focus) -->
     <div class="garage-subtray" data-panel="driver">
       <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img src="art/textures/ui_driver_bear.png" alt="Bear" /></button>
-        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img src="art/textures/ui_driver_bunny.png" alt="Bunny" /></button>
-        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img src="art/textures/ui_driver_dino.png" alt="Dino" /></button>
-        <button class="choice-btn" data-driver="driver_cat" title="Cat"><img src="art/textures/ui_driver_cat.png" alt="Cat" /></button>
-        <button class="choice-btn" data-driver="driver_panda" title="Panda"><img src="art/textures/ui_driver_panda.png" alt="Panda" /></button>
-        <button class="choice-btn" data-driver="driver_robot" title="Robot"><img src="art/textures/ui_driver_robot.png" alt="Robot" /></button>
+        <button class="choice-btn active" data-driver="driver_bear" title="Bear"><img loading="lazy" decoding="async" src="art/textures/ui_driver_bear.png" alt="Bear" /></button>
+        <button class="choice-btn" data-driver="driver_bunny" title="Bunny"><img loading="lazy" decoding="async" src="art/textures/ui_driver_bunny.png" alt="Bunny" /></button>
+        <button class="choice-btn" data-driver="driver_dino" title="Dino"><img loading="lazy" decoding="async" src="art/textures/ui_driver_dino.png" alt="Dino" /></button>
+        <button class="choice-btn" data-driver="driver_cat" title="Cat"><img loading="lazy" decoding="async" src="art/textures/ui_driver_cat.png" alt="Cat" /></button>
+        <button class="choice-btn" data-driver="driver_panda" title="Panda"><img loading="lazy" decoding="async" src="art/textures/ui_driver_panda.png" alt="Panda" /></button>
+        <button class="choice-btn" data-driver="driver_robot" title="Robot"><img loading="lazy" decoding="async" src="art/textures/ui_driver_robot.png" alt="Robot" /></button>
       </div>
       <div class="tray-divider"></div>
       <div id="topper-row" style="display:flex;gap:8px;align-items:center;">
@@ -1239,20 +1241,20 @@
       </div>
       <div class="tray-divider"></div>
       <div id="decal-row" style="display:flex;gap:8px;align-items:center;">
-        <button class="choice-btn active" data-decal="star"><img src="art/textures/decal_star.png" alt="Star" /></button>
-        <button class="choice-btn" data-decal="heart"><img src="art/textures/decal_heart.png" alt="Heart" /></button>
-        <button class="choice-btn" data-decal="circle"><img src="art/textures/decal_circle.png" alt="Circle" /></button>
-        <button class="choice-btn" data-decal="triangle"><img src="art/textures/decal_triangle.png" alt="Triangle" /></button>
-        <button class="choice-btn" data-decal="lightning"><img src="art/textures/decal_lightning.png" alt="Lightning" /></button>
+        <button class="choice-btn active" data-decal="star"><img loading="lazy" decoding="async" src="art/textures/decal_star.png" alt="Star" /></button>
+        <button class="choice-btn" data-decal="heart"><img loading="lazy" decoding="async" src="art/textures/decal_heart.png" alt="Heart" /></button>
+        <button class="choice-btn" data-decal="circle"><img loading="lazy" decoding="async" src="art/textures/decal_circle.png" alt="Circle" /></button>
+        <button class="choice-btn" data-decal="triangle"><img loading="lazy" decoding="async" src="art/textures/decal_triangle.png" alt="Triangle" /></button>
+        <button class="choice-btn" data-decal="lightning"><img loading="lazy" decoding="async" src="art/textures/decal_lightning.png" alt="Lightning" /></button>
       </div>
     </div>
 
     <!-- Tab 5: Worlds & Helpers -->
     <div class="garage-subtray" data-panel="worlds">
-      <button class="theme-btn active" data-theme="countryside" title="Countryside"><img src="art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
-      <button class="theme-btn" data-theme="city" title="Toy City"><img src="art/textures/ui_theme_city.png" alt="Toy City" /></button>
-      <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img src="art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
-      <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
+      <button class="theme-btn active" data-theme="countryside" title="Countryside"><img loading="lazy" decoding="async" src="art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
+      <button class="theme-btn" data-theme="city" title="Toy City"><img loading="lazy" decoding="async" src="art/textures/ui_theme_city.png" alt="Toy City" /></button>
+      <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img loading="lazy" decoding="async" src="art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
+      <button class="theme-btn" data-theme="dino" title="Dino Valley"><img loading="lazy" decoding="async" src="art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
       <div class="tray-divider"></div>
       <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide: ON</button>
       <button id="btn-new-car" class="drawer-pill" title="Pick a New Driver & Car">🔄 New Car</button>
@@ -1269,11 +1271,11 @@
 
     <!-- Main 5-Icon Bottom Dock -->
     <div class="garage-dock-bar" role="tablist" aria-label="Garage Stations">
-      <button class="dock-tab active" data-tab="wash" title="Wash"><img src="art/textures/ui_tool_sponge.png" alt="Wash" /></button>
-      <button class="dock-tab" data-tab="paint" title="Paint"><img src="art/textures/ui_tool_brush.png" alt="Paint" /></button>
-      <button class="dock-tab" data-tab="parts" title="Parts"><img src="art/textures/ui_tool_wrench.png" alt="Parts" /></button>
-      <button class="dock-tab" data-tab="turbo" title="Turbo"><img src="art/textures/ui_tool_pump.png" alt="Turbo" /></button>
-      <button class="dock-tab" data-tab="worlds" title="Worlds"><img src="art/textures/ui_theme_countryside.png" alt="Worlds" /></button>
+      <button class="dock-tab active" data-tab="wash" title="Wash"><img loading="lazy" decoding="async" src="art/textures/ui_tool_sponge.png" alt="Wash" /></button>
+      <button class="dock-tab" data-tab="paint" title="Paint"><img loading="lazy" decoding="async" src="art/textures/ui_tool_brush.png" alt="Paint" /></button>
+      <button class="dock-tab" data-tab="parts" title="Parts"><img loading="lazy" decoding="async" src="art/textures/ui_tool_wrench.png" alt="Parts" /></button>
+      <button class="dock-tab" data-tab="turbo" title="Turbo"><img loading="lazy" decoding="async" src="art/textures/ui_tool_pump.png" alt="Turbo" /></button>
+      <button class="dock-tab" data-tab="worlds" title="Worlds"><img loading="lazy" decoding="async" src="art/textures/ui_theme_countryside.png" alt="Worlds" /></button>
     </div>
     <div id="steam-note"></div>
   </aside>
@@ -1284,7 +1286,7 @@
       <h2>📱 iPhone Steering Wheel</h2>
       <p>Open this link on your iPhone (same Wi-Fi) and turn your phone sideways to steer on the TV or screen:</p>
       <div style="display:flex;justify-content:center;margin:10px 0">
-        <img id="phone-qr" src="/api/qr" alt="Scan QR with iPhone" onerror="this.parentElement.style.display='none'" style="width:160px;height:160px;border-radius:14px;border:3px solid #D9ECFF;background:#fff;padding:6px" />
+        <img loading="lazy" decoding="async" id="phone-qr" src="/api/qr" alt="Scan QR with iPhone" onerror="this.parentElement.style.display='none'" style="width:160px;height:160px;border-radius:14px;border:3px solid #D9ECFF;background:#fff;padding:6px" />
       </div>
       <div class="url-box" id="phone-url">Loading...</div>
       <p id="phone-status" style="font-weight:700;color:#245C3B">Waiting for phone...</p>
@@ -1306,7 +1308,7 @@
       <div class="roster-sidebar">
         <div class="roster-header">
           <div class="roster-selected-slot">
-            <img id="roster-slot-img" src="art/textures/ui_driver_bear.png" alt="Selected Driver" />
+            <img loading="lazy" decoding="async" id="roster-slot-img" src="art/textures/ui_driver_bear.png" alt="Selected Driver" />
           </div>
           <div class="roster-title-col">
             <span class="roster-kicker">Sunny Road</span>
@@ -1316,27 +1318,27 @@
 
         <div class="roster-grid-panel" role="listbox" aria-label="Choose Your Driver">
           <button class="driver-pick-card active" data-pick-driver="driver_bear" aria-label="Bear Driver">
-            <img src="art/textures/ui_driver_bear.png" alt="Bear" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_bear.png" alt="Bear" />
             <span>Bear</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_bunny" aria-label="Bunny Driver">
-            <img src="art/textures/ui_driver_bunny.png" alt="Bunny" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_bunny.png" alt="Bunny" />
             <span>Bunny</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_dino" aria-label="Dino Driver">
-            <img src="art/textures/ui_driver_dino.png" alt="Dino" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_dino.png" alt="Dino" />
             <span>Dino</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_cat" aria-label="Cat Driver">
-            <img src="art/textures/ui_driver_cat.png" alt="Cat" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_cat.png" alt="Cat" />
             <span>Cat</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_panda" aria-label="Panda Driver">
-            <img src="art/textures/ui_driver_panda.png" alt="Panda" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_panda.png" alt="Panda" />
             <span>Panda</span>
           </button>
           <button class="driver-pick-card" data-pick-driver="driver_robot" aria-label="Robot Driver">
-            <img src="art/textures/ui_driver_robot.png" alt="Robot" />
+            <img loading="lazy" decoding="async" src="art/textures/ui_driver_robot.png" alt="Robot" />
             <span>Robot</span>
           </button>
         </div>
@@ -1354,10 +1356,10 @@
     <div id="return-start-step" class="start-step">
       <div class="return-actions">
         <button id="btn-play" title="Drive Now">
-          <img src="art/textures/ui_btn_go.png" alt="Drive" />
+          <img loading="lazy" decoding="async" src="art/textures/ui_btn_go.png" alt="Drive" />
         </button>
         <button id="btn-start-garage" class="start-garage-btn" title="Customize in Garage">
-          <img src="art/textures/ui_btn_garage.png" alt="" />
+          <img loading="lazy" decoding="async" src="art/textures/ui_btn_garage.png" alt="" />
           <span>Garage</span>
         </button>
       </div>

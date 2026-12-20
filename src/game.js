@@ -47,10 +47,11 @@ const initGarage = params.get('garage') === '1';
 
 const wrap = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const isMobileDevice = window.innerWidth <= 900 || 'ontouchstart' in window;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 wrap.appendChild(renderer.domElement);
@@ -65,7 +66,7 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('art/car_player.glb?v=38', 'player', PALETTE.playerRed),
+  loadCarOrFallback('art/car_player.glb?v=36', 'player', PALETTE.playerRed),
   loadCarOrFallback('art/car_guide.glb', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -1646,6 +1647,8 @@ if (btnDbgCopy) {
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 const desiredCam = new THREE.Vector3();
+const _tmpWheelPos = new THREE.Vector3();
+const _tmpBayPos = new THREE.Vector3();
 const desiredLook = new THREE.Vector3();
 const worldCockpitPos = new THREE.Vector3();
 const worldForward = new THREE.Vector3();
@@ -2059,13 +2062,13 @@ function animate(now) {
     const rz = -Math.sin(sim.player.heading);
 
     if (activeGarageTab === 'air' && playerRig.wheels?.fr) {
-      const wp = new THREE.Vector3();
+      const wp = _tmpWheelPos;
       playerRig.wheels.fr.getWorldPosition(wp);
       const dist = isLandMobile ? 2.15 : 2.45;
       desiredCam.set(wp.x + rx * dist + fx * 0.25, wp.y + 0.24, wp.z + rz * dist + fz * 0.25);
       desiredLook.set(wp.x, wp.y + 0.04, wp.z);
     } else if (activeGarageTab === 'fix' && engineFixBeat !== 'done') {
-      const bp = new THREE.Vector3();
+      const bp = _tmpBayPos;
       if (playerRig.engineBayAnchor) {
         playerRig.engineBayAnchor.getWorldPosition(bp);
       } else {

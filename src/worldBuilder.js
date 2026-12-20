@@ -312,7 +312,9 @@ export function buildWorld(scene, track, simState) {
   const sun = new THREE.DirectionalLight(0xFFF6E0, 1.45);
   sun.position.set(55, 85, 45);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const isMobileGpu = (typeof window !== "undefined") && (window.innerWidth <= 900 || "ontouchstart" in window);
+  const shadowRes = isMobileGpu ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 260;
   const d = 130;

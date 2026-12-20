@@ -168,11 +168,11 @@ export async function mountCharacter(carRig, id) {
   if (!obj) return null;
   let baseY = 0;
   if (def.slot === 'seat') {
-    // Keep driver body + ears cleanly inside car_player.glb cabin (interior ceiling y=1.36, seat_anchor y=0.72)
-    const scale = id === 'driver_bunny' ? 0.74 : 0.82;
-    baseY = -0.14;
+    // Rig's updated car_player.glb places character_seat_anchor at (0, 0.54, 0.14) under a 1.59m roof
+    const scale = id === 'driver_bunny' ? 0.94 : 1.0;
+    baseY = 0;
     obj.scale.setScalar(scale);
-    obj.position.set(0, baseY, 0.06);
+    obj.position.set(0, 0, 0);
   }
   anchor.add(obj);
   return { id, obj, slot: def.slot, baseY, cheerTimer: 0 };
@@ -195,7 +195,7 @@ export function updateMountedCharacter(mounted, { steer = 0, speed = 0, time = 0
   }
 
   if (mounted.slot === 'seat') {
-    const baseY = mounted.baseY ?? -0.14;
+    const baseY = mounted.baseY ?? 0;
     const bounceAmp = mounted.cheerTimer > 0 ? 0.038 : 0.012 + Math.min(0.016, speed * 0.0014);
     mounted.obj.position.y = baseY + Math.abs(Math.sin(time * (mounted.cheerTimer > 0 ? 14 : 6))) * bounceAmp;
     mounted.obj.rotation.z = -steer * 0.16;

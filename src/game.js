@@ -66,8 +66,8 @@ const audio = createAudio();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback('art/car_player.glb?v=36', 'player', PALETTE.playerRed),
-  loadCarOrFallback('art/car_guide.glb?v=41', 'guide', PALETTE.guideMint),
+  loadCarOrFallback('/art/car_player.glb?v=36', 'player', PALETTE.playerRed),
+  loadCarOrFallback('/art/car_guide.glb?v=40', 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
 scene.add(guideRig.root);
@@ -285,9 +285,9 @@ function syncTirePumpUI() {
 
 // Checkup Step 3: 2-Beat Open-Hood 3D Engine Fix state
 const ENGINE_PARTS_META = [
-  { key: 'gear',    name: 'gear',       img: 'art/textures/ui_part_gear.png' },
-  { key: 'battery', name: 'battery',    img: 'art/textures/ui_part_battery.png' },
-  { key: 'spark',   name: 'spark plug', img: 'art/textures/ui_part_spark.png' },
+  { key: 'gear',    name: 'gear',       img: '/art/textures/ui_part_gear.png' },
+  { key: 'battery', name: 'battery',    img: '/art/textures/ui_part_battery.png' },
+  { key: 'spark',   name: 'spark plug', img: '/art/textures/ui_part_spark.png' },
 ];
 let enginePartIdx = 0;
 let engineFixBeat = 'remove'; // 'remove' | 'replace' | 'done'
@@ -1257,12 +1257,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: 'art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: 'art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: 'art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
-  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: 'art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
-  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: 'art/textures/ui_driver_panda.png', ring: 0x4CC764 },
-  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: 'art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: '/art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: '/art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: '/art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: '/art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: '/art/textures/ui_driver_panda.png', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: '/art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1689,11 +1689,30 @@ function updateInput() {
   }
 }
 
+// Load 3D Toy Air Pump (prop_air_pump.glb) mounted beside front-right wheel on Checkup -> 2. Air
+const airPumpRig = { root: new THREE.Group(), handle: null, needle: null };
+airPumpRig.root.name = 'toy_air_pump';
+airPumpRig.root.visible = false;
+airPumpRig.root.position.set(0.845, 0, -0.95);
+playerRig.root.add(airPumpRig.root);
+new GLTFLoader().load(new URL('../art/props/prop_air_pump.glb', import.meta.url).href, (gltf) => {
+  const m = gltf.scene;
+  m.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  airPumpRig.root.add(m);
+  airPumpRig.handle = m.getObjectByName('pump_handle') || null;
+  airPumpRig.needle = m.getObjectByName('pump_needle') || null;
+}, undefined, (err) => console.warn('[AirPump] GLB load failed:', err));
+
 // Load 3D Sparkle Fairy Elf (helper_fairy.glb) for gentle off-road rescues
 const fairyRig = { root: new THREE.Group(), wingL: null, wingR: null, wandStar: null, halo: null, visAlpha: 0 };
 fairyRig.root.visible = false;
 scene.add(fairyRig.root);
-new GLTFLoader().load('art/characters/helper_fairy.glb', (gltf) => {
+new GLTFLoader().load('/art/characters/helper_fairy.glb', (gltf) => {
   const m = gltf.scene;
   m.scale.setScalar(1.35);
   fairyRig.root.add(m);
@@ -1876,8 +1895,30 @@ function animate(now) {
     }
   }
 
+  playerRig.hideHoodMud = Boolean(garageOpen && activeGarageTab === 'air');
   setCarDirt(playerRig, sim.player.dirt, currentTheme);
   btnGarage.classList.toggle('muddy-cue', !garageOpen && sim.player.dirt >= 0.45);
+
+  // Sync 3D Toy Air Pump visibility, wheel anchor, T-handle plunge, and live pressure dial
+  if (airPumpRig.root.parent !== playerRig.root) {
+    playerRig.root.add(airPumpRig.root);
+  }
+  const showAirPump = Boolean(garageOpen && activeGarageTab === 'air');
+  airPumpRig.root.visible = showAirPump;
+  if (showAirPump) {
+    const wx = Math.abs(playerRig.wheels?.fr?.position?.x || 0) > 0.2 ? playerRig.wheels.fr.position.x : 0.845;
+    const wz = Math.abs(playerRig.wheels?.fr?.position?.z || 0) > 0.2 ? playerRig.wheels.fr.position.z : -0.95;
+    airPumpRig.root.position.set(wx, 0, wz);
+    if (airPumpRig.handle) {
+      const targetHandleY = (isHoldingPump && tireAirPct < 1)
+        ? (0.59 - 0.20 * Math.abs(Math.sin(sim.time * 9)))
+        : 0.59;
+      airPumpRig.handle.position.y += (targetHandleY - airPumpRig.handle.position.y) * Math.min(1, dt * 18);
+    }
+    if (airPumpRig.needle) {
+      airPumpRig.needle.rotation.x = 1.7 - Math.max(0, Math.min(1, tireAirPct)) * 3.3;
+    }
+  }
   if (garageOpen && activeGarageTab === 'air' && isHoldingPump && tireAirPct < 1) {
     tireAirPct = Math.min(1, tireAirPct + dt * 0.58);
     pumpPulseAccum += dt;
@@ -1994,8 +2035,8 @@ function animate(now) {
     }
     turnBanner.style.display = 'flex';
     turnBannerImg.src = sim.guide.turnSignal === 'left'
-      ? 'art/textures/turn_arrow_left.png'
-      : 'art/textures/turn_arrow_right.png';
+      ? '/art/textures/turn_arrow_left.png'
+      : '/art/textures/turn_arrow_right.png';
   } else {
     turnBanner.style.display = 'none';
     if (sim.guide.turnSignal === 'none') lastSpokenTurn = 'none';
@@ -2065,12 +2106,14 @@ function animate(now) {
     const rx = Math.cos(sim.player.heading);
     const rz = -Math.sin(sim.player.heading);
 
-    if (activeGarageTab === 'air' && playerRig.wheels?.fr) {
-      const wp = _tmpWheelPos;
-      playerRig.wheels.fr.getWorldPosition(wp);
-      const dist = isLandMobile ? 2.15 : 2.45;
-      desiredCam.set(wp.x + rx * dist + fx * 0.25, wp.y + 0.24, wp.z + rz * dist + fz * 0.25);
-      desiredLook.set(wp.x, wp.y + 0.04, wp.z);
+    if (activeGarageTab === 'air') {
+      const wx = Math.abs(playerRig.wheels?.fr?.position?.x || 0) > 0.2 ? playerRig.wheels.fr.position.x : 0.845;
+      const wz = Math.abs(playerRig.wheels?.fr?.position?.z || 0) > 0.2 ? playerRig.wheels.fr.position.z : -0.95;
+      const wp = _tmpWheelPos.set(wx, 0.36, wz);
+      playerRig.root.localToWorld(wp);
+      const dist = isLandMobile ? 2.35 : 2.75;
+      desiredCam.set(wp.x + rx * dist + fx * 0.85, wp.y + 0.56, wp.z + rz * dist + fz * 0.85);
+      desiredLook.set(wp.x + rx * 0.25 + fx * 0.22, wp.y + 0.04, wp.z + rz * 0.25 + fz * 0.22);
     } else if (activeGarageTab === 'fix' && engineFixBeat !== 'done') {
       const bp = _tmpBayPos;
       if (playerRig.engineBayAnchor) {
@@ -2115,63 +2158,7 @@ function animate(now) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
 
-    // Draw live circular Tire Air ring + smooth curved air hose (cleanly cleared every frame)
-    if (fxCtx && activeGarageTab === 'air' && playerRig.wheels?.fr) {
-      fxDirty = true;
-      camera.updateMatrixWorld();
-      playerRig.wheels.fr.getWorldPosition(_tmpWheelPos);
-      _tmpWheelPos.project(camera);
-      const sx = (_tmpWheelPos.x * 0.5 + 0.5) * w;
-      const sy = (-_tmpWheelPos.y * 0.5 + 0.5) * h;
-      const radius = Math.min(w, h) * (isLandMobile ? 0.17 : 0.135);
-      const nozzleX = sx + radius * 0.72;
-      const nozzleY = sy + radius * 0.52;
-      const hoseEndX = w * 0.5;
-      const hoseEndY = Math.max(sy + radius + 24, rect.top + 6);
-      const ctrlX = nozzleX + (isLandMobile ? 55 : 44);
-      const ctrlY = (nozzleY + hoseEndY) * 0.52;
 
-      fxCtx.save();
-      // Smooth curved hose with subtle outline so it reads like a real toy air hose
-      fxCtx.lineCap = 'round';
-      fxCtx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
-      fxCtx.lineWidth = 10;
-      fxCtx.beginPath();
-      fxCtx.moveTo(nozzleX, nozzleY);
-      fxCtx.quadraticCurveTo(ctrlX, ctrlY, hoseEndX, hoseEndY);
-      fxCtx.stroke();
-
-      fxCtx.strokeStyle = '#0ea5e9';
-      fxCtx.lineWidth = 6.5;
-      fxCtx.beginPath();
-      fxCtx.moveTo(nozzleX, nozzleY);
-      fxCtx.quadraticCurveTo(ctrlX, ctrlY, hoseEndX, hoseEndY);
-      fxCtx.stroke();
-
-      // Subtle track ring
-      fxCtx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      fxCtx.lineWidth = 9;
-      fxCtx.beginPath();
-      fxCtx.arc(sx, sy, radius, 0, Math.PI * 2);
-      fxCtx.stroke();
-
-      // Live fill arc (cyan -> vibrant green at 100%)
-      fxCtx.strokeStyle = tireAirPct >= 1 ? '#22c55e' : '#38bdf8';
-      fxCtx.lineWidth = 9;
-      fxCtx.beginPath();
-      fxCtx.arc(sx, sy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.05, tireAirPct));
-      fxCtx.stroke();
-
-      // Brass valve nozzle cap
-      fxCtx.fillStyle = '#facc15';
-      fxCtx.strokeStyle = '#fff';
-      fxCtx.lineWidth = 2.5;
-      fxCtx.beginPath();
-      fxCtx.arc(nozzleX, nozzleY, 7, 0, Math.PI * 2);
-      fxCtx.fill();
-      fxCtx.stroke();
-      fxCtx.restore();
-    }
   } else if (cameraMode === 'first') {
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     playerRig.root.updateMatrixWorld(true);

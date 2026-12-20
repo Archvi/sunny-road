@@ -221,18 +221,18 @@ function ensureMudSplatters(root, chassisGroup) {
   group.name = 'mud_splatters';
   // 14 chunky cartoon splat spots across hood, doors, fenders & rear bumper
   const spots = [
-    // [x, y, z, rx, ry, rz, scale, threshold] — aligned cleanly outside car_player.glb (x=±0.88, y=1.01, z=[-1.57..1.55])
-    [ 0.00, 1.074, -1.08, 0, 0, 0, [0.30, 0.06, 0.26], 0.08],
-    [-0.44, 1.074, -0.96, 0, 0.3, 0.12, [0.24, 0.06, 0.20], 0.15],
-    [ 0.46, 1.074, -1.04, 0, -0.2, -0.1, [0.24, 0.06, 0.20], 0.22],
+    // [x, y, z, rx, ry, rz, scale, threshold] — flush with car_player.glb hood slope & sides
+    [ 0.00, 0.955, -1.08, 0, 0, 0, [0.30, 0.06, 0.26], 0.08],
+    [-0.44, 0.955, -0.96, 0, 0.3, 0.12, [0.24, 0.06, 0.20], 0.15],
+    [ 0.46, 0.955, -1.04, 0, -0.2, -0.1, [0.24, 0.06, 0.20], 0.22],
     [-0.895, 0.58, -0.55, 0, 0, 1.45, [0.24, 0.06, 0.30], 0.18],
     [ 0.895, 0.58, -0.45, 0, 0, -1.45, [0.24, 0.06, 0.28], 0.25],
     [-0.895, 0.56,  0.22, 0, 0, 1.48, [0.26, 0.06, 0.34], 0.32],
     [ 0.895, 0.56,  0.30, 0, 0, -1.48, [0.26, 0.06, 0.32], 0.38],
     [-0.895, 0.54,  0.88, 0, 0, 1.45, [0.22, 0.06, 0.26], 0.46],
     [ 0.895, 0.54,  0.82, 0, 0, -1.45, [0.22, 0.06, 0.26], 0.52],
-    [ 0.32, 1.074, -1.32, 0, 0.5, 0, [0.20, 0.05, 0.18], 0.58],
-    [-0.32, 1.074, -1.34, 0, -0.4, 0.08, [0.20, 0.05, 0.18], 0.64],
+    [ 0.32, 0.915, -1.32, 0, 0.5, 0, [0.20, 0.05, 0.18], 0.58],
+    [-0.32, 0.915, -1.34, 0, -0.4, 0.08, [0.20, 0.05, 0.18], 0.64],
     [ 0.00, 0.68,  1.568, 1.45, 0, 0, [0.30, 0.06, 0.22], 0.70],
     [-0.45, 0.66,  1.568, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.76],
     [ 0.45, 0.66,  1.568, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.82],
@@ -262,7 +262,7 @@ function ensureMudSplatters(root, chassisGroup) {
     }
     m.userData.baseScale = [s[6][0] * 2.4, s[6][2] * 2.4, 1];
     m.userData.threshold = s[7];
-    m.userData.onHood = s[1] > 1.0;
+    m.userData.onHood = s[1] > 0.85 && s[2] < -0.7;
     m.userData.colorSlot = idx % 2;
     m.visible = false;
     group.add(m);
@@ -278,7 +278,7 @@ export function setCarDirt(rig, dirtLevel = 0, theme = 'countryside') {
   for (const m of rig.mudSplatters.children) {
     const th = m.userData.threshold ?? 0.1;
     const local = Math.max(0, Math.min(1, (d - th) / 0.22));
-    m.visible = local > 0.02 && !(m.userData.onHood && (rig.hoodAngle || 0) > 0.08);
+    m.visible = local > 0.02 && !(m.userData.onHood && ((rig.hoodAngle || 0) > 0.08 || rig.hideHoodMud));
     if (m.visible) {
       const bs = m.userData.baseScale;
       const sc = 0.25 + local * 0.75;

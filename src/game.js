@@ -633,6 +633,32 @@ function bindPedal(id, onDown, onUp) {
   el.addEventListener('pointercancel', up);
   el.addEventListener('pointerleave', up);
 }
+
+let touchSteerL = 0;
+let touchSteerR = 0;
+let dragSteer = 0;
+let dragSteerActive = false;
+let dragSteerOriginX = 0;
+
+bindPedal('btn-steer-left', () => { touchSteerL = 1; }, () => { touchSteerL = 0; });
+bindPedal('btn-steer-right', () => { touchSteerR = 1; }, () => { touchSteerR = 0; });
+
+// Slide anywhere on the road to steer smoothly (works on every iPhone/Android browser & WebView!)
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (garageOpen) return;
+  dragSteerActive = true;
+  dragSteerOriginX = e.clientX;
+  dragSteer = 0;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!dragSteerActive || garageOpen) return;
+  const dx = e.clientX - dragSteerOriginX;
+  dragSteer = Math.max(-1, Math.min(1, dx / 58));
+});
+const endDragSteer = () => { dragSteerActive = false; dragSteer = 0; };
+window.addEventListener('pointerup', endDragSteer);
+window.addEventListener('pointercancel', endDragSteer);
+
 bindPedal('btn-gas', () => {
   touchGas = 1;
   audio.playGasRev(1.0);
@@ -671,14 +697,20 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 let tiltListening = false;
 function enableLocalTilt() {
   if (tiltListening) return;
-  // Request iOS 13+ permissions synchronously inside user-gesture tap
-  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-    DeviceMotionEvent.requestPermission().catch(() => {});
-  }
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-    DeviceOrientationEvent.requestPermission().catch(() => {});
-  }
   tiltListening = true;
+  const attachTiltListeners = () => {
+    if (window.__sunnyTiltAttached) return;
+    window.__sunnyTiltAttached = true;
+    attachMotionAndOrient();
+  };
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().then((res) => {
+      if (res === 'granted') attachTiltListeners();
+    }).catch(() => {});
+  } else {
+    attachTiltListeners();
+  }
+  function attachMotionAndOrient() {
   let gotMotion = false;
   let smoothedTilt = 0;
 
@@ -722,11 +754,12 @@ function enableLocalTilt() {
     smoothedTilt += (rawAngle - smoothedTilt) * 0.45;
     localTiltSteer = mapTiltToSteer(smoothedTilt);
   });
+  }
 }
 
 function startGame() {
-  audio.unlock();
   enableLocalTilt();
+  audio.unlock();
   startOverlay.classList.add('hidden');
   setAutoDrive(true);
 }
@@ -828,7 +861,8 @@ function updateInput() {
     input.throttle = remoteInput.throttle;
     input.brake = remoteInput.brake;
   } else {
-    input.steer = kSteer !== 0 ? kSteer : (localTiltSteer ?? 0);
+    const btnSteer = touchSteerR - touchSteerL;
+    input.steer = kSteer !== 0 ? kSteer : (btnSteer !== 0 ? btnSteer : (Math.abs(dragSteer) > 0.04 ? dragSteer : (localTiltSteer ?? 0)));
     input.throttle = (touchBrake || kBrake) ? 0 : Math.max(kThrottle, touchGas, demoMode ? 1 : 0);
     input.brake = Math.max(kBrake, touchBrake);
   }

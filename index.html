@@ -329,6 +329,30 @@
       .choice-btn { min-width: 46px; height: 46px; font-size: 19px; }
       #btn-garage-close { font-size: 18px; padding: 9px 18px; }
     }
+    
+    .steer-cluster {
+      display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+    }
+    .steer-btn {
+      pointer-events: auto; width: 72px; height: 72px; border-radius: 50%;
+      border: 4px solid rgba(255,255,255,0.95);
+      background: rgba(255, 252, 240, 0.82);
+      color: #3D342E; font-size: 32px; font-weight: 900;
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.22);
+      touch-action: none; transition: transform 0.07s, background 0.08s;
+    }
+    .steer-btn:active, .steer-btn.pressed {
+      transform: scale(0.9); background: #FFD93D;
+    }
+    @media (max-width: 680px) {
+      .steer-btn { width: 62px; height: 62px; font-size: 26px; }
+      .steer-cluster { gap: 8px; }
+    }
+    @media (max-height: 460px) {
+      .steer-btn { width: 56px; height: 56px; font-size: 24px; }
+    }
+
     #paint-fx-canvas {
       position: fixed; inset: 0; width: 100vw; height: 100vh;
       pointer-events: none; z-index: 22;
@@ -384,7 +408,11 @@
         </button>
       </div>
 
-      <button id="btn-drive-mode" class="mode-pill" title="Switch Auto / Manual Driving">AUTO</button>
+      <div class="steer-cluster">
+        <button id="btn-steer-left" class="steer-btn" aria-label="Steer Left">◀</button>
+        <button id="btn-drive-mode" class="mode-pill" title="Switch Auto / Manual Driving">AUTO</button>
+        <button id="btn-steer-right" class="steer-btn" aria-label="Steer Right">▶</button>
+      </div>
 
       <button id="btn-gas" class="pedal-btn gas" title="Gas">
         <img src="./art/textures/ui_pedal_gas.png" alt="Gas Pedal" />
@@ -508,9 +536,9 @@
     <button id="btn-play" title="Play">
       <img src="./art/textures/ui_btn_go.png" alt="Play" />
     </button>
-    <div class="start-hint">Tilt your phone to steer!</div>
+    <div class="start-hint">Tap ◀ ▶, slide, or tilt to steer!</div>
   </div>
 
-  <script type="module" src="./src/game.js?v=14"></script>
+  <script type="module" src="./src/game.js?v=15"></script>
 </body>
 </html>

@@ -20,8 +20,8 @@ export const DEFAULT_CONFIG = {
   brakeDecel: 14.0,
   coastDecel: 3.2,
   offroadMaxSpeed: 6.5,
-  maxSteerRate: 1.95,
-  steerSmooth: 10.5,
+  maxSteerRate: 2.35,
+  steerSmooth: 14.0,
   roadGuardHalfWidth: 8.2,
   guideLeadTarget: 13.5,
   guideMinLead: 7.5,
@@ -223,7 +223,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       // Player initiated a turn with the curve: blend into the apex so it feels effortless
       turnRate = playerTurn * 0.75 + clamp(headingErr, -1.2, 1.2) * (cfg.guideAssistStrength * 0.95);
     } else {
-      const activeYield = 1 - clamp(Math.abs(p.steer), 0, 1) * 0.45;
+      const activeYield = 1 - clamp(Math.abs(p.steer), 0, 1) * 0.85;
       const assistScale = cfg.guideAssistStrength * activeYield * (0.35 + edgePressure * 1.10);
       turnRate = playerTurn + clamp(headingErr, -1.2, 1.2) * assistScale;
     }

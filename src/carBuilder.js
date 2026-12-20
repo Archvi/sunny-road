@@ -180,10 +180,83 @@ export function buildProceduralCar(kind = 'player', paintHex = null) {
   return bindCarRig(root, wheelR);
 }
 
+
+const DIRT_COLORS = {
+  countryside: [0x6B4423, 0x7D5029],
+  dino:        [0x654321, 0x7A522B],
+  beach:       [0xD8B372, 0xE6C68A],
+  city:        [0x867F77, 0x9C948B],
+};
+
+function ensureMudSplatters(root, chassisGroup) {
+  const host = chassisGroup || root;
+  const existing = host.getObjectByName('mud_splatters');
+  if (existing) return existing;
+  const group = new THREE.Group();
+  group.name = 'mud_splatters';
+  // 14 chunky cartoon splat spots across hood, doors, fenders & rear bumper
+  const spots = [
+    // [x, y, z, rx, ry, rz, scale, threshold]
+    [ 0.00, 0.94, -1.05, 0, 0, 0, [0.34, 0.06, 0.28], 0.08],
+    [-0.42, 0.92, -0.82, 0, 0.3, 0.12, [0.26, 0.06, 0.22], 0.15],
+    [ 0.45, 0.91, -0.95, 0, -0.2, -0.1, [0.24, 0.06, 0.20], 0.22],
+    [-0.86, 0.56, -0.55, 0, 0, 1.45, [0.24, 0.06, 0.30], 0.18],
+    [ 0.86, 0.56, -0.45, 0, 0, -1.45, [0.24, 0.06, 0.28], 0.25],
+    [-0.87, 0.54,  0.22, 0, 0, 1.48, [0.26, 0.06, 0.34], 0.32],
+    [ 0.87, 0.54,  0.30, 0, 0, -1.48, [0.26, 0.06, 0.32], 0.38],
+    [-0.84, 0.52,  0.88, 0, 0, 1.45, [0.22, 0.06, 0.26], 0.46],
+    [ 0.84, 0.52,  0.82, 0, 0, -1.45, [0.22, 0.06, 0.26], 0.52],
+    [ 0.18, 0.93, -0.62, 0, 0.5, 0, [0.22, 0.05, 0.18], 0.58],
+    [-0.28, 0.93, -1.25, 0, -0.4, 0.08, [0.20, 0.05, 0.18], 0.64],
+    [ 0.00, 0.68,  1.42, 1.45, 0, 0, [0.32, 0.06, 0.22], 0.70],
+    [-0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.76],
+    [ 0.45, 0.66,  1.38, 1.45, 0, 0, [0.22, 0.06, 0.18], 0.82],
+  ];
+  const geo = new THREE.SphereGeometry(1, 10, 8);
+  spots.forEach((s, idx) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: DIRT_COLORS.countryside[idx % 2],
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(s[0], s[1], s[2]);
+    m.rotation.set(s[3], s[4], s[5]);
+    m.userData.baseScale = s[6];
+    m.userData.threshold = s[7];
+    m.userData.colorSlot = idx % 2;
+    m.visible = false;
+    group.add(m);
+  });
+  host.add(group);
+  return group;
+}
+
+export function setCarDirt(rig, dirtLevel = 0, theme = 'countryside') {
+  if (!rig || !rig.mudSplatters) return;
+  const d = Math.max(0, Math.min(1, dirtLevel));
+  const palette = DIRT_COLORS[theme] || DIRT_COLORS.countryside;
+  for (const m of rig.mudSplatters.children) {
+    const th = m.userData.threshold ?? 0.1;
+    const local = Math.max(0, Math.min(1, (d - th) / 0.22));
+    m.visible = local > 0.02;
+    if (m.visible) {
+      const bs = m.userData.baseScale;
+      const sc = 0.25 + local * 0.75;
+      m.scale.set(bs[0] * sc, bs[1] * sc, bs[2] * sc);
+      if (m.material && m.material.color) {
+        m.material.color.setHex(palette[m.userData.colorSlot || 0]);
+      }
+    }
+  }
+}
+
 export function bindCarRig(root, baseWheelR = 0.38) {
   const find = (name) => root.getObjectByName(name) || null;
   const hoodDecal = ensureHoodDecal(root);
   const dashBlink = ensureDashBlinkers(root);
+  const chassisGroupFound = find('chassis_group');
+  const mudSplatters = ensureMudSplatters(root, chassisGroupFound);
   const wheels = {
     fl: find('wheel_fl'),
     fr: find('wheel_fr'),
@@ -201,7 +274,8 @@ export function bindCarRig(root, baseWheelR = 0.38) {
     root,
     baseWheelR,
     wheelBaseY,
-    chassisGroup: find('chassis_group'),
+    chassisGroup: chassisGroupFound,
+    mudSplatters,
     cabinGroup: find('cabin_group') || find('cabin_upper'),
     bodyPaint: find('body_paint'),
     hoodDecal,

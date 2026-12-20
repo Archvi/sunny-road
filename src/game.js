@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning } from './sim.js';
+import { createSimState, stepSim, applyTuning, setPlayerDirt } from './sim.js';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -10,6 +10,7 @@ import {
   setCarPaint,
   setCarDecal,
   setCarWheelSize,
+  setCarDirt,
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter } from './characters.js';
@@ -156,22 +157,100 @@ function applyCameraMode(mode, speakIt = false) {
   if (speakIt) audio.speak(mode === 'first' ? 'Inside the car!' : 'Outside view!');
 }
 
+// === Full-Screen App Store Kids Garage + Progressive Dirt ===
+let activeGarageTab = 'wash';
+let washScrub = 0;
+let turboMashes = 0;
+let hintTimer = null;
+const hintHand = document.getElementById('garage-hint-hand');
+const btnRinseHose = document.getElementById('btn-rinse-hose');
+const btnSplashMud = document.getElementById('btn-splash-mud');
+const btnTurboMash = document.getElementById('btn-turbo-mash');
+const washDots = [
+  document.getElementById('wash-dot-1'),
+  document.getElementById('wash-dot-2'),
+  document.getElementById('wash-dot-3'),
+];
+
+function hideHintHand() {
+  clearTimeout(hintTimer);
+  if (hintHand) hintHand.classList.remove('show');
+}
+
+function scheduleHintHand() {
+  hideHintHand();
+  if (!garageOpen) return;
+  const needsSwipe =
+    (activeGarageTab === 'wash' && (sim.player.dirt > 0.08 || washScrub < 0.95)) ||
+    (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint');
+  if (!needsSwipe) return;
+  hintTimer = setTimeout(() => {
+    if (garageOpen && hintHand) hintHand.classList.add('show');
+  }, 1600);
+}
+
+function updateWashUI() {
+  const litCount = washScrub >= 0.95 ? 3 : washScrub >= 0.6 ? 2 : washScrub >= 0.25 ? 1 : 0;
+  washDots.forEach((d, i) => { if (d) d.classList.toggle('lit', i < litCount); });
+  if (btnRinseHose) btnRinseHose.classList.toggle('ready', washScrub >= 0.9 || sim.player.dirt > 0.08);
+}
+
+function setGarageTab(tab) {
+  activeGarageTab = tab;
+  document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
+  if (tab === 'wash') {
+    if (sim.player.dirt < 0.12) {
+      // Auto-splash playful mud if kid opens Wash with a spotless car so they always have mud to scrub!
+      setPlayerDirt(sim, 0.85);
+      setCarDirt(playerRig, sim.player.dirt, currentTheme);
+    }
+    washScrub = 0;
+    activeMiniGame = { type: 'wash', progress: 0 };
+    updateWashUI();
+  } else if (tab === 'paint') {
+    activeMiniGame = null;
+  } else if (tab === 'turbo') {
+    activeMiniGame = null;
+    turboMashes = 0;
+    if (btnTurboMash) btnTurboMash.textContent = '⚡ TURBO! (0/3)';
+  } else {
+    activeMiniGame = null;
+  }
+  scheduleHintHand();
+}
+
 function setGarageOpen(open) {
   garageOpen = open;
   garageDrawer.classList.toggle('open', open);
   document.body.classList.toggle('garage-open', open);
   btnGarage.classList.toggle('active', open);
-  // Always show full exterior car while customizing in Garage
   setFirstPersonMode(playerRig, !open && cameraMode === 'first');
-  if (!open) { activeMiniGame = null; isRubbingCar = false; if (mgBar) mgBar.classList.remove('show'); }
-  if (open) audio.speak('Welcome to the Garage! Let us build your car!');
+  if (!open) {
+    activeMiniGame = null;
+    isRubbingCar = false;
+    hideHintHand();
+  } else {
+    setGarageTab(sim.player.dirt >= 0.25 ? 'wash' : activeGarageTab);
+  }
 }
+
+document.querySelectorAll('.dock-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playPopStamp(1.1);
+    setGarageTab(btn.dataset.tab);
+  });
+});
 
 // Theme buttons
 document.querySelectorAll('.theme-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
+    audio.playPopStamp(1.0);
+    hopCar(0.18);
     applyTheme(btn.dataset.theme, true);
+    setCarDirt(playerRig, sim.player.dirt, currentTheme);
   });
 });
 
@@ -186,28 +265,20 @@ btnGarage.addEventListener('click', () => {
   audio.unlock();
   setGarageOpen(!garageOpen);
 });
-document.getElementById('btn-garage-close').addEventListener('click', () => setGarageOpen(false));
+document.getElementById('btn-garage-close').addEventListener('click', () => {
+  audio.unlock();
+  audio.playPopStamp(1.15);
+  setGarageOpen(false);
+});
 
-// === Interactive Garage Mini-Games + 2D Paint Splatter FX ===
+// === 2D FX Particles (Soap Bubbles, Water Spray, Paint Splatters) ===
 const fxCanvas = document.getElementById('paint-fx-canvas');
 const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
-const mgBar = document.getElementById('garage-minigame-bar');
-const mgIcon = document.getElementById('mg-icon');
-const mgLabel = document.getElementById('mg-label');
-const TOOL_ICONS = {
-  paint:  './art/textures/ui_tool_brush.png',
-  wash:   './art/textures/ui_tool_sponge.png',
-  wheel:  './art/textures/ui_tool_wrench.png',
-  speed:  './art/textures/ui_tool_pump.png',
-};
-const mgFill = document.getElementById('mg-fill');
-const mgQuick = document.getElementById('mg-quick');
 const fxParticles = [];
 let carBounceVel = 0;
 let carBounceY = 0;
 let currentPaintHex = PALETTE.playerRed;
 let activeMiniGame = null;
-let mgHideTimer = null;
 
 function resizeFxCanvas() {
   if (!fxCanvas) return;
@@ -221,74 +292,38 @@ function hopCar(strength = 0.24) {
   carBounceVel = Math.max(carBounceVel, strength);
 }
 
-function spawnBubbles(x, y, count = 7) {
+function spawnBubbles(x, y, count = 8) {
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const spd = 28 + Math.random() * 90;
+    const spd = 35 + Math.random() * 105;
     fxParticles.push({
       x, y,
       vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 65,
-      r: 7 + Math.random() * 11,
-      color: i % 2 === 0 ? 'rgba(255,255,255,0.88)' : 'rgba(166,238,255,0.85)',
+      vy: Math.sin(ang) * spd - 75,
+      r: 9 + Math.random() * 13,
+      color: i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(166,238,255,0.88)',
       bubble: true,
-      life: 0.65 + Math.random() * 0.45,
-      maxLife: 1.0,
+      life: 0.7 + Math.random() * 0.45,
+      maxLife: 1.05,
     });
   }
 }
 
-function spawnSplatter(x, y, colorHex, count = 7) {
+function spawnSplatter(x, y, colorHex, count = 10) {
   const css = '#' + colorHex.toString(16).padStart(6, '0');
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const spd = 45 + Math.random() * 140;
+    const spd = 55 + Math.random() * 155;
     fxParticles.push({
       x, y,
       vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 35,
-      r: 4 + Math.random() * 8,
+      vy: Math.sin(ang) * spd - 45,
+      r: 5 + Math.random() * 9,
       color: i % 3 === 0 ? '#FFF7AE' : css,
-      life: 0.45 + Math.random() * 0.35,
-      maxLife: 0.75,
+      life: 0.48 + Math.random() * 0.35,
+      maxLife: 0.78,
     });
   }
-}
-
-function positionMiniGameBar() {
-  if (!mgBar) return;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const rect = garageDrawer.getBoundingClientRect();
-  if (w <= 680) {
-    const openH = Math.max(120, rect.top);
-    mgBar.style.left = '50%';
-    mgBar.style.top = Math.max(66, openH - 54) + 'px';
-    mgBar.style.transform = 'translateX(-50%)';
-  } else {
-    const openW = Math.max(200, rect.left);
-    mgBar.style.left = Math.round(openW * 0.5) + 'px';
-    mgBar.style.top = (h - 62) + 'px';
-    mgBar.style.transform = 'translateX(-50%)';
-  }
-}
-
-function showMiniGameBar(text, pct, colorHex, showQuick = true, toolKey = null) {
-  if (mgIcon && toolKey && TOOL_ICONS[toolKey]) mgIcon.src = TOOL_ICONS[toolKey];
-  if (!mgBar) return;
-  clearTimeout(mgHideTimer);
-  mgLabel.textContent = text;
-  mgFill.style.width = Math.round(pct * 100) + '%';
-  mgFill.style.background = '#' + colorHex.toString(16).padStart(6, '0');
-  mgQuick.style.display = showQuick ? '' : 'none';
-  positionMiniGameBar();
-  mgBar.classList.add('show');
-}
-
-function finishMiniGameBanner(text, colorHex) {
-  showMiniGameBar(text, 1, colorHex, false);
-  clearTimeout(mgHideTimer);
-  mgHideTimer = setTimeout(() => { if (mgBar) mgBar.classList.remove('show'); }, 1500);
 }
 
 function lerpHex(fromHex, toHex, t) {
@@ -297,48 +332,77 @@ function lerpHex(fromHex, toHex, t) {
   return c1.lerp(c2, Math.max(0, Math.min(1, t))).getHex();
 }
 
-function completeActiveMiniGame(cx, cy) {
-  if (!activeMiniGame) return;
+function finishPaint(cx, cy) {
+  if (!activeMiniGame || activeMiniGame.type !== 'paint') return;
   const mg = activeMiniGame;
   activeMiniGame = null;
-  if (mg.type === 'paint') {
-    currentPaintHex = mg.targetHex;
-    setCarPaint(playerRig, mg.targetHex);
-    audio.playStarChime(5);
-    hopCar(0.32);
-    spawnSplatter(cx, cy, mg.targetHex, 22);
-    finishMiniGameBanner(`✨ ${mg.colorName} Fresh Paint!`, mg.targetHex);
-  } else if (mg.type === 'wash') {
-    audio.playStarChime(6);
-    hopCar(0.32);
-    spawnBubbles(cx, cy, 20);
-    spawnSplatter(cx, cy, 0xFFF7AE, 14);
-    finishMiniGameBanner('✨ Sparkling Clean!', 0x4CC9F0);
-    recordSkill('Sequencing & Care (Car Wash)');
-  } else if (mg.type === 'wheel') {
-    applyTuning(sim, { wheelSize: mg.wheelSize });
-    setCarWheelSize(playerRig, mg.wheelSize);
-    audio.playStarChime(4);
-    hopCar(0.36);
-    spawnSplatter(cx, cy, 0xFFD93D, 18);
-    finishMiniGameBanner(`🛞 4/4 ${mg.wheelSize.toUpperCase()} Wheels Bolted!`, 0x4CC764);
-  } else if (mg.type === 'speed') {
-    applyTuning(sim, { engineTier: mg.tier });
-    audio.playGasRev(0.65 + mg.tier * 0.30);
-    audio.playStarChime(mg.tier + 2);
-    hopCar(0.30);
-    spawnExhaustPuff(4);
-    spawnSplatter(cx, cy, 0xFF9F1C, 16);
-    const names = { 1: 'Turtle', 2: 'Bunny', 3: 'Cheetah' };
-    finishMiniGameBanner(`⚡ ${names[mg.tier]} Speed Charged!`, 0xFF9F1C);
-  }
+  currentPaintHex = mg.targetHex;
+  setCarPaint(playerRig, mg.targetHex);
+  audio.playStarChime(5);
+  hopCar(0.32);
+  spawnSplatter(cx, cy, mg.targetHex, 24);
+  hideHintHand();
 }
 
-if (mgQuick) {
-  mgQuick.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const rect = mgBar.getBoundingClientRect();
-    completeActiveMiniGame(rect.left + rect.width * 0.5, rect.top);
+// Wash Rinse Hose & Splash Mud buttons
+if (btnRinseHose) {
+  btnRinseHose.addEventListener('click', () => {
+    audio.unlock();
+    hideHintHand();
+    setPlayerDirt(sim, 0);
+    setCarDirt(playerRig, 0, currentTheme);
+    washScrub = 1;
+    updateWashUI();
+    audio.playFairyChime();
+    audio.playStarChime(6);
+    hopCar(0.34);
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.42;
+    spawnBubbles(cx, cy, 24);
+    spawnSplatter(cx, cy, 0x4CC9F0, 22);
+    spawnSplatter(cx, cy, 0xFFF7AE, 14);
+    recordSkill('Sequencing & Care (Car Wash)');
+  });
+}
+
+if (btnSplashMud) {
+  btnSplashMud.addEventListener('click', () => {
+    audio.unlock();
+    setPlayerDirt(sim, 0.92);
+    setCarDirt(playerRig, sim.player.dirt, currentTheme);
+    washScrub = 0;
+    activeMiniGame = { type: 'wash', progress: 0 };
+    updateWashUI();
+    audio.playPopStamp(0.8);
+    hopCar(0.26);
+    spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.42, 0x7D5029, 18);
+    scheduleHintHand();
+  });
+}
+
+// 3-Mash Turbo Launch -> GO DRIVE!
+if (btnTurboMash) {
+  btnTurboMash.addEventListener('click', () => {
+    audio.unlock();
+    turboMashes += 1;
+    audio.playGasRev();
+    hopCar(0.22 + turboMashes * 0.08);
+    spawnExhaustPuff(2 + turboMashes);
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.44;
+    spawnSplatter(cx, cy, 0xFFB703, 10 + turboMashes * 5);
+    if (turboMashes >= 3) {
+      btnTurboMash.textContent = '🚀 ZOOM!!';
+      audio.playLapChime();
+      spawnSplatter(cx, cy, 0x4CC764, 24);
+      setTimeout(() => {
+        turboMashes = 0;
+        if (btnTurboMash) btnTurboMash.textContent = '⚡ TURBO! (0/3)';
+        setGarageOpen(false);
+      }, 420);
+    } else {
+      btnTurboMash.textContent = `⚡ TURBO! (${turboMashes}/3)`;
+    }
   });
 }
 
@@ -348,100 +412,94 @@ let lastRubX = 0, lastRubY = 0, lastStrokeSfx = 0;
 function isOverOpenCarArea(clientX, clientY) {
   if (!garageOpen) return false;
   const rect = garageDrawer.getBoundingClientRect();
-  if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) return false;
+  if (clientY >= rect.top - 6) return false;
   return true;
 }
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (!garageOpen || !activeMiniGame || !isOverOpenCarArea(e.clientX, e.clientY)) return;
+  if (!garageOpen || !isOverOpenCarArea(e.clientX, e.clientY)) return;
   audio.unlock();
-  if (activeMiniGame.type === 'paint') {
+  hideHintHand();
+
+  if (activeGarageTab === 'wash') {
     isRubbingCar = true;
     lastRubX = e.clientX;
     lastRubY = e.clientY;
-    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + 0.14);
-    setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
-    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 8);
-    audio.playPaintStroke(activeMiniGame.progress);
+    washScrub = Math.min(1, washScrub + 0.30);
+    setPlayerDirt(sim, Math.max(0.06, sim.player.dirt - 0.24));
+    setCarDirt(playerRig, sim.player.dirt, currentTheme);
+    spawnBubbles(e.clientX, e.clientY, 10);
+    audio.playBubblePop(washScrub);
     hopCar(0.14);
-    if (activeMiniGame.progress >= 0.99) completeActiveMiniGame(e.clientX, e.clientY);
-    else showMiniGameBar(`🎨 Rub the car! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, activeMiniGame.targetHex, true);
-  } else if (activeMiniGame.type === 'wash') {
+    updateWashUI();
+    return;
+  }
+
+  if (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint') {
     isRubbingCar = true;
     lastRubX = e.clientX;
     lastRubY = e.clientY;
-    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + 0.14);
-    spawnBubbles(e.clientX, e.clientY, 8);
-    audio.playBubblePop(activeMiniGame.progress);
-    hopCar(0.12);
-    if (activeMiniGame.progress >= 0.99) completeActiveMiniGame(e.clientX, e.clientY);
-    else showMiniGameBar(`🧼 Scrub bubbles! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, 0x4CC9F0, true, 'wash');
-  } else if (activeMiniGame.type === 'wheel') {
-    activeMiniGame.taps += 1;
-    audio.playWrenchClick(activeMiniGame.taps);
-    hopCar(0.24);
-    spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 9);
-    if (activeMiniGame.taps >= 4) {
-      completeActiveMiniGame(e.clientX, e.clientY);
-    } else {
-      showMiniGameBar(`🔧 Bolt 4 wheels! (${activeMiniGame.taps}/4)`, activeMiniGame.taps / 4, 0x4CC764, true, 'wheel');
-    }
-  } else if (activeMiniGame.type === 'speed') {
-    activeMiniGame.pumps += 1;
-    audio.playGasRev(0.5 + activeMiniGame.pumps * 0.28);
-    hopCar(0.20 + activeMiniGame.pumps * 0.04);
-    spawnExhaustPuff(2);
-    spawnSplatter(e.clientX, e.clientY, 0xFF9F1C, 9);
-    if (activeMiniGame.pumps >= activeMiniGame.tier) {
-      completeActiveMiniGame(e.clientX, e.clientY);
-    } else {
-      showMiniGameBar(`⚡ Pump to charge! (${activeMiniGame.pumps}/${activeMiniGame.tier})`, activeMiniGame.pumps / activeMiniGame.tier, 0xFF9F1C, true, 'speed');
-    }
+    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + 0.35);
+    setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
+    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 12);
+    audio.playPaintStroke(activeMiniGame.progress);
+    hopCar(0.16);
+    if (activeMiniGame.progress >= 0.96) finishPaint(e.clientX, e.clientY);
+    return;
   }
+
+  // Sago Mini style: tapping the car anytime plays a silly horn + bouncy hop!
+  audio.playHorn();
+  hopCar(0.28);
+  spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 10);
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (!isRubbingCar || !garageOpen || !activeMiniGame || (activeMiniGame.type !== 'paint' && activeMiniGame.type !== 'wash')) return;
+  if (!isRubbingCar || !garageOpen) return;
   const dist = Math.hypot(e.clientX - lastRubX, e.clientY - lastRubY);
-  if (dist < 14) return;
+  if (dist < 16) return;
   lastRubX = e.clientX;
   lastRubY = e.clientY;
-  activeMiniGame.progress = Math.min(1, activeMiniGame.progress + Math.min(0.14, dist / 420));
   const now = performance.now();
-  if (activeMiniGame.type === 'paint') {
+
+  if (activeGarageTab === 'wash') {
+    washScrub = Math.min(1, washScrub + Math.min(0.22, dist / 240));
+    setPlayerDirt(sim, Math.max(0.05, sim.player.dirt - Math.min(0.18, dist / 300)));
+    setCarDirt(playerRig, sim.player.dirt, currentTheme);
+    spawnBubbles(e.clientX, e.clientY, 6);
+    if (now - lastStrokeSfx > 110) { audio.playBubblePop(washScrub); hopCar(0.10); lastStrokeSfx = now; }
+    updateWashUI();
+  } else if (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint') {
+    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + Math.min(0.26, dist / 220));
     setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
-    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 5);
-    if (now - lastStrokeSfx > 115) { audio.playPaintStroke(activeMiniGame.progress); hopCar(0.10); lastStrokeSfx = now; }
-    if (activeMiniGame.progress >= 0.99) { isRubbingCar = false; completeActiveMiniGame(e.clientX, e.clientY); }
-    else showMiniGameBar(`🎨 Rub the car! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, activeMiniGame.targetHex, true, 'paint');
-  } else {
-    spawnBubbles(e.clientX, e.clientY, 5);
-    if (now - lastStrokeSfx > 115) { audio.playBubblePop(activeMiniGame.progress); hopCar(0.10); lastStrokeSfx = now; }
-    if (activeMiniGame.progress >= 0.99) { isRubbingCar = false; completeActiveMiniGame(e.clientX, e.clientY); }
-    else showMiniGameBar(`🧼 Scrub bubbles! ${Math.round(activeMiniGame.progress * 100)}%`, activeMiniGame.progress, 0x4CC9F0, true, 'wash');
+    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 6);
+    if (now - lastStrokeSfx > 110) { audio.playPaintStroke(activeMiniGame.progress); hopCar(0.10); lastStrokeSfx = now; }
+    if (activeMiniGame.progress >= 0.96) { isRubbingCar = false; finishPaint(e.clientX, e.clientY); }
   }
 });
 window.addEventListener('pointerup', () => { isRubbingCar = false; });
 window.addEventListener('pointercancel', () => { isRubbingCar = false; });
 
-// Paint Swatches -> Start Finger-Rub Paint Mini-Game!
+// Paint Swatches -> Instant 40% coat + 2-3 easy swipes (or 2nd tap finishes!)
 function selectPaint(paintKey, colorName, noteHtml, spoken) {
   const hex = PALETTE[paintKey];
   if (hex == null) return;
   document.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.paint === paintKey));
-  setSteamNote(noteHtml || `Color word: <strong>${colorName}</strong> — rub the car to paint!`, spoken || `${colorName} car!`);
-  activeMiniGame = { type: 'paint', fromHex: currentPaintHex, targetHex: hex, colorName, progress: 0.08 };
-  setCarPaint(playerRig, lerpHex(currentPaintHex, hex, 0.08));
-  audio.playPaintStroke(0.1);
-  showMiniGameBar('🎨 Rub the car! 8%', 0.08, hex, true, 'paint');
+  const cx = window.innerWidth * 0.5;
+  const cy = window.innerHeight * 0.42;
+  if (activeMiniGame && activeMiniGame.type === 'paint' && activeMiniGame.targetHex === hex) {
+    finishPaint(cx, cy);
+    return;
+  }
+  activeMiniGame = { type: 'paint', fromHex: currentPaintHex, targetHex: hex, colorName, progress: 0.42 };
+  setCarPaint(playerRig, lerpHex(currentPaintHex, hex, 0.42));
+  audio.playPaintStroke(0.45);
+  hopCar(0.20);
+  spawnSplatter(cx, cy, hex, 14);
+  setSteamNote(noteHtml || '', spoken || '');
+  scheduleHintHand();
 }
-document.getElementById('btn-car-wash')?.addEventListener('click', () => {
-  audio.unlock();
-  activeMiniGame = { type: 'wash', progress: 0.08 };
-  audio.playBubblePop(0.1);
-  setSteamNote('Car Wash: <strong>Rub foamy bubbles</strong> across your car to make it shine!', '');
-  showMiniGameBar('🧼 Scrub bubbles! 8%', 0.08, 0x4CC9F0, true, 'wash');
-});
+
 document.querySelectorAll('.swatch').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
@@ -451,9 +509,9 @@ document.querySelectorAll('.swatch').forEach((btn) => {
 
 // Primary Color Mixing (STEAM Art!)
 const MIX_RECIPES = {
-  orange: { paint: 'playerOrange', name: 'Orange', note: 'Color Mixing: Red + Yellow = <strong>Orange</strong>!', speech: 'Red plus yellow makes orange!' },
-  green:  { paint: 'playerGreen',  name: 'Green',  note: 'Color Mixing: Blue + Yellow = <strong>Green</strong>!', speech: 'Blue plus yellow makes green!' },
-  purple: { paint: 'playerPurple', name: 'Purple', note: 'Color Mixing: Red + Blue = <strong>Purple</strong>!', speech: 'Red plus blue makes purple!' },
+  orange: { paint: 'playerOrange', name: 'Orange', note: 'Red + Yellow = Orange!', speech: '' },
+  green:  { paint: 'playerGreen',  name: 'Green',  note: 'Blue + Yellow = Green!', speech: '' },
+  purple: { paint: 'playerPurple', name: 'Purple', note: 'Red + Blue = Purple!', speech: '' },
 };
 document.querySelectorAll('.mix-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -463,41 +521,31 @@ document.querySelectorAll('.mix-pill').forEach((btn) => {
   });
 });
 
-// Wheel Size (STEAM Physics!)
-const WHEEL_NOTES = {
-  small:  { note: 'Physics: <strong>Small wheels</strong> turn super nimble and quick!', speech: 'Small wheels! Quick turns!' },
-  medium: { note: 'Physics: <strong>Medium wheels</strong> balance smooth speed and turning!', speech: 'Medium wheels! Smooth ride!' },
-  big:    { note: 'Physics: <strong>Big monster wheels</strong> lift the car high and roll over bumps!', speech: 'Big wheels roll smoothly over bumps!' },
-};
+// Wheel Size -> 1-Tap Boing!
 document.querySelectorAll('#wheel-row .choice-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
     const sz = btn.dataset.wheel;
     document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    activeMiniGame = { type: 'wheel', wheelSize: sz, taps: 0 };
-    audio.playWrenchClick(0);
-    showMiniGameBar('🔧 Bolt 4 wheels! (0/4)', 0, 0x4CC764, true, 'wheel');
-    const info = WHEEL_NOTES[sz];
-    if (info) { setSteamNote(info.note, info.speech); recordSkill(`Wheel Physics (${sz})`); }
+    applyTuning(sim, { wheelSize: sz });
+    setCarWheelSize(playerRig, sz);
+    audio.playWrenchClick(2);
+    hopCar(0.32);
+    spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.45, 0x4CC764, 14);
+    recordSkill(`Wheel Physics (${sz})`);
   });
 });
 
-// Speed Tier 1-2-3 (Counting + Animals!)
-const SPEED_NOTES = {
-  1: { note: 'Counting 1: <strong>Turtle Speed</strong> — gentle & easy for little drivers!', speech: 'One! Turtle speed, nice and slow!' },
-  2: { note: 'Counting 2: <strong>Bunny Speed</strong> — bouncy cruising speed!', speech: 'Two! Bunny speed!' },
-  3: { note: 'Counting 3: <strong>Cheetah Speed</strong> — super fast zoom!', speech: 'Three! Cheetah speed, zoom!' },
-};
+// Speed Tier -> 1-Tap instant select!
 document.querySelectorAll('#speed-row .choice-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
     const tier = Number(btn.dataset.speed);
     document.querySelectorAll('#speed-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    activeMiniGame = { type: 'speed', tier, pumps: 0 };
-    audio.playGasRev(0.55);
-    showMiniGameBar(`⚡ Pump to charge! (0/${tier})`, 0, 0xFF9F1C, true, 'speed');
-    const info = SPEED_NOTES[tier];
-    if (info) setSteamNote(info.note, info.speech);
+    applyTuning(sim, { engineTier: tier });
+    audio.playGasRev();
+    hopCar(0.24);
+    spawnExhaustPuff(tier + 1);
   });
 });
 
@@ -528,6 +576,9 @@ document.querySelectorAll('#driver-row .choice-btn').forEach((btn) => {
     audio.unlock();
     const id = btn.dataset.driver;
     mountedDriver = await mountCharacter(playerRig, id);
+    audio.playPopStamp(1.08);
+    hopCar(0.28);
+    spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.40, 0xFFD93D, 12);
     setFirstPersonMode(playerRig, !garageOpen && cameraMode === 'first');
     document.querySelectorAll('#driver-row .choice-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const label = id.replace('driver_', '');
@@ -551,7 +602,7 @@ document.querySelectorAll('#topper-row .choice-btn').forEach((btn) => {
 // Phone Modal (keeps main HUD clean)
 btnPhone.addEventListener('click', () => phoneModal.classList.add('open'));
 document.getElementById('btn-share-link')?.addEventListener('click', async (e) => {
-  const shareUrl = location.href.split('?')[0];
+  const shareUrl = location.origin + '/';
   try {
     if (navigator.share) await navigator.share({ title: 'Sunny Road — 3D Kids Car Game', url: shareUrl });
     else if (navigator.clipboard) await navigator.clipboard.writeText(shareUrl);
@@ -689,15 +740,7 @@ if (autoStart || earlyStarted) { startOverlay.classList.add('hidden'); setAutoDr
 // Quietly caps retries so solo play / static hosting never spams console errors.
 let ws = null;
 let wsFailures = 0;
-const isStaticHost = location.hostname.endsWith('github.io');
-if (isStaticHost) {
-  const qrImg = document.getElementById('phone-qr');
-  if (qrImg && qrImg.parentElement) qrImg.parentElement.style.display = 'none';
-  if (phoneUrlEl) phoneUrlEl.textContent = location.href.split('?')[0];
-  if (phoneStatusEl) phoneStatusEl.textContent = '📱 Tilt your iPhone sideways to steer, or AirPlay to your TV!';
-}
 function connectWS(force = false) {
-  if (isStaticHost) return;
   if (force) wsFailures = 0;
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
   if (wsFailures >= 2) return;
@@ -902,6 +945,8 @@ function animate(now) {
     if (fxParticles.length === 0) fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
   }
 
+  setCarDirt(playerRig, sim.player.dirt, currentTheme);
+  btnGarage.classList.toggle('muddy-cue', !garageOpen && sim.player.dirt >= 0.45);
   updateCarRig(playerRig, {
     wheelSpin: sim.player.wheelSpin,
     steer: sim.player.steer,
@@ -1006,16 +1051,10 @@ function animate(now) {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const rect = garageDrawer.getBoundingClientRect();
-    const isPortraitSheet = w <= 680;
-    if (isPortraitSheet) {
-      const coveredH = Math.max(0, h - rect.top);
-      camera.setViewOffset(w, h, 0, coveredH * 0.5, w, h);
-    } else {
-      const coveredW = Math.max(0, w - rect.left);
-      camera.setViewOffset(w, h, coveredW * 0.5, 0, w, h);
-    }
-    const orbit = sim.player.heading - 0.72 + Math.sin(sim.time * 0.35) * 0.14;
-    const camDist = isPortraitSheet ? 8.2 : 7.4;
+    const coveredH = Math.max(0, h - rect.top);
+    camera.setViewOffset(w, h, 0, coveredH * 0.48, w, h);
+    const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.14;
+    const camDist = w <= 680 ? 7.6 : 6.8;
     desiredCam.set(
       sim.player.x - Math.sin(orbit) * camDist,
       2.55,

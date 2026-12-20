@@ -38,23 +38,17 @@
     }
     .star-pill img { width: 36px; height: 36px; object-fit: contain; }
 
-    .theme-bar {
-      display: flex; gap: 8px; padding: 6px 10px;
-      background: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(8px);
-      border-radius: 999px;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.12);
-      pointer-events: auto;
-    }
     .theme-btn {
-      width: 52px; height: 52px; padding: 0; border-radius: 50%;
-      border: 3px solid transparent; background: transparent;
-      cursor: pointer; transition: transform 0.12s, border-color 0.15s;
+      width: 58px; height: 58px; padding: 2px; border-radius: 50%;
+      border: 3.5px solid transparent; background: #fff;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.14);
+      cursor: pointer; transition: transform 0.12s, border-color 0.15s; flex-shrink: 0;
     }
     .theme-btn img { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .theme-btn.active { border-color: #FFB020; transform: scale(1.12); box-shadow: 0 0 0 3px rgba(255,176,32,0.35); }
+    .theme-btn.active { border-color: #FFB020; transform: scale(1.12); box-shadow: 0 0 0 4px rgba(255,176,32,0.35); }
 
     .icon-btn {
+      position: relative;
       pointer-events: auto; border: none; background: transparent;
       padding: 0; cursor: pointer; transition: transform 0.1s;
       filter: drop-shadow(0 6px 12px rgba(0,0,0,0.22));
@@ -64,6 +58,17 @@
     .icon-btn.big img { width: 88px; height: 88px; }
     .icon-btn.active img { filter: drop-shadow(0 0 12px rgba(255, 217, 61, 0.95)); }
     .icon-btn.dimmed { opacity: 0.45; }
+
+    /* Natural bubble cue on Garage button when car gets muddy */
+    #btn-garage.muddy-cue { animation: muddyBounce 0.9s infinite ease-in-out; }
+    #btn-garage.muddy-cue::after {
+      content: "🫧"; position: absolute; top: -6px; right: -6px;
+      font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25));
+    }
+    @keyframes muddyBounce {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.1) rotate(-5deg); }
+    }
 
     .mini-round-btn {
       pointer-events: auto; width: 48px; height: 48px; border-radius: 50%;
@@ -87,64 +92,144 @@
       to   { transform: translateX(-50%) scale(1.12); }
     }
 
-    .hud-bottom {
-      display: flex; justify-content: space-between; align-items: flex-end; padding: 0 6px;
-    }
+    .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 6px; }
     body.tv-mode .hud-bottom { display: none; }
     body.garage-open .hud-bottom { display: none; }
-    body.garage-open .theme-bar { opacity: 0.35; pointer-events: none; }
+    body.garage-open #btn-cam, body.garage-open #btn-garage { display: none; }
 
-    /* Kid Garage + STEAM Learning Drawer */
+    /* === Full-Screen App Store Kids Garage === */
+    #btn-garage-close {
+      display: none; position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+      z-index: 28; pointer-events: auto;
+      border: 4px solid #fff; border-radius: 999px;
+      background: linear-gradient(180deg, #56DB72 0%, #34B752 100%);
+      color: #fff; font-size: 22px; font-weight: 900; letter-spacing: 0.5px;
+      padding: 12px 24px; cursor: pointer;
+      box-shadow: 0 10px 24px rgba(34, 130, 56, 0.38);
+      transition: transform 0.12s;
+    }
+    #btn-garage-close:active { transform: scale(0.93); }
+    body.garage-open #btn-garage-close { display: inline-flex; align-items: center; gap: 8px; }
+
+    /* Animated 👆 Hint Hand (zero text, fades out immediately on touch) */
+    #garage-hint-hand {
+      position: fixed; left: 50%; top: 38%; z-index: 24;
+      font-size: 56px; pointer-events: none; opacity: 0;
+      filter: drop-shadow(0 8px 14px rgba(0,0,0,0.28));
+      transition: opacity 0.25s;
+    }
+    #garage-hint-hand.show {
+      opacity: 1;
+      animation: swipeHint 1.3s infinite ease-in-out;
+    }
+    @keyframes swipeHint {
+      0%   { transform: translate(-90px, 10px) rotate(-14deg) scale(1); }
+      50%  { transform: translate( 60px,-14px) rotate( 12deg) scale(1.08); }
+      100% { transform: translate(-90px, 10px) rotate(-14deg) scale(1); }
+    }
+
+    /* Zero-Scroll Bottom Icon Dock */
     #garage-drawer {
-      position: fixed; right: 3%; bottom: 4%; top: 14%;
-      width: min(370px, 46vw);
-      background: rgba(255, 252, 245, 0.94);
-      backdrop-filter: blur(12px);
-      border: 4px solid #FFD93D;
-      border-radius: 28px;
-      box-shadow: 0 18px 42px rgba(0,0,0,0.22);
-      padding: 16px 18px;
-      display: none; flex-direction: column; gap: 11px;
-      overflow-y: auto; z-index: 25;
-      pointer-events: auto;
+      position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: min(740px, 96vw);
+      display: none; flex-direction: column; align-items: center; gap: 10px;
+      z-index: 25; pointer-events: none;
     }
     #garage-drawer.open { display: flex; }
-    .garage-head { position: sticky; top: -16px; z-index: 5; display: flex; justify-content: space-between; align-items: center; margin: -16px -18px 4px; padding: 14px 18px 10px; background: rgba(255, 252, 245, 0.98); border-bottom: 1px solid rgba(61, 52, 46, 0.08); }
-    .garage-title { font-size: 20px; font-weight: 900; color: #3D342E; margin: 0; }
-    .garage-close {
-      width: 38px; height: 38px; border-radius: 50%; border: none;
-      background: #4CC764; color: #fff; font-size: 20px; font-weight: 900; cursor: pointer;
-    }
-    .station { background: rgba(255,255,255,0.85); border-radius: 18px; padding: 9px 11px; border: 2px solid #F0E6D2; }
-    .station-label { font-size: 12px; font-weight: 800; color: #7C6E63; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-    .swatch {
-      width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff;
-      box-shadow: 0 3px 8px rgba(0,0,0,0.18); cursor: pointer; transition: transform 0.1s;
+    .garage-subtray {
+      pointer-events: auto;
+      display: none; align-items: center; justify-content: center; flex-wrap: nowrap;
+      gap: 10px; max-width: 96vw; overflow-x: auto; scrollbar-width: none;
+      background: rgba(255, 253, 245, 0.94);
+      backdrop-filter: blur(12px);
+      border: 4px solid #FFD93D; border-radius: 999px;
+      padding: 8px 16px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.2);
     }
-    .swatch.active { transform: scale(1.16); box-shadow: 0 0 0 3px #3D342E; }
+    .garage-subtray::-webkit-scrollbar { display: none; }
+    .garage-subtray.active { display: flex; }
+
+    .garage-dock-bar {
+      pointer-events: auto;
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border: 4px solid #fff; border-radius: 999px;
+      padding: 8px 14px;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.24);
+    }
+    .dock-tab {
+      width: 66px; height: 66px; border-radius: 50%;
+      border: 4px solid #EFE7D8; background: #FFFDF7;
+      display: grid; place-items: center; cursor: pointer; padding: 6px;
+      transition: transform 0.14s, border-color 0.14s, background 0.14s;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+    }
+    .dock-tab img { width: 44px; height: 44px; object-fit: contain; pointer-events: none; }
+    .dock-tab:active { transform: scale(0.9); }
+    .dock-tab.active {
+      border-color: #FF8C42; background: #FFF0D4; transform: translateY(-6px) scale(1.1);
+      box-shadow: 0 10px 20px rgba(255,140,66,0.34);
+    }
+
+    /* Big tactile buttons inside sub-trays */
+    .swatch {
+      width: 50px; height: 50px; border-radius: 50%; border: 4px solid #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.22); cursor: pointer; flex-shrink: 0;
+      transition: transform 0.12s;
+    }
+    .swatch.active { transform: scale(1.16); box-shadow: 0 0 0 4px #3D342E; }
 
     .mix-pill {
-      border: 2px solid #E9DEC9; background: #FFF8EA; border-radius: 999px;
-      padding: 4px 10px; font-size: 13px; font-weight: 800; cursor: pointer; color: #3D342E;
+      border: 3px solid #E9DEC9; background: #FFF8EA; border-radius: 999px;
+      padding: 8px 12px; font-size: 16px; font-weight: 900; cursor: pointer; color: #3D342E;
+      flex-shrink: 0;
     }
-    .mix-pill:active { transform: scale(0.95); }
+    .mix-pill:active { transform: scale(0.92); }
 
     .choice-btn {
-      border: 2.5px solid #E6DCC8; background: #fff; border-radius: 14px;
-      padding: 6px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
-      font-size: 15px; font-weight: 800; color: #3D342E; transition: transform 0.1s, border-color 0.12s;
+      border: 3px solid #E6DCC8; background: #fff; border-radius: 18px;
+      min-width: 54px; height: 54px; padding: 4px 12px; flex-shrink: 0;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 22px; font-weight: 900; color: #3D342E;
+      transition: transform 0.12s, border-color 0.12s;
     }
-    .choice-btn img { width: 34px; height: 34px; object-fit: contain; }
-    .choice-btn.active { border-color: #FF8C42; background: #FFF3E0; transform: scale(1.06); }
+    .choice-btn img { width: 38px; height: 38px; object-fit: contain; }
+    .choice-btn:active { transform: scale(0.9); }
+    .choice-btn.active { border-color: #FF8C42; background: #FFF0D4; transform: scale(1.08); }
 
-    #steam-note {
-      margin-top: auto;
-      background: #EAF7EE; border: 2px solid #95D5B2;
-      border-radius: 14px; padding: 9px 12px;
-      font-size: 13px; font-weight: 700; color: #245C3B; line-height: 1.35;
+    .tray-divider { width: 3px; height: 34px; background: #E9DEC9; border-radius: 4px; flex-shrink: 0; }
+
+    /* Wash bubbles + Hose rinse button */
+    .wash-dots { display: flex; gap: 6px; font-size: 26px; align-items: center; }
+    .wash-dot { opacity: 0.25; transform: scale(0.85); transition: transform 0.18s, opacity 0.18s; }
+    .wash-dot.lit { opacity: 1; transform: scale(1.18); }
+
+    .big-action-pill {
+      border: 3.5px solid #fff; border-radius: 999px;
+      padding: 10px 20px; font-size: 19px; font-weight: 900; color: #fff;
+      cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.2); transition: transform 0.1s;
     }
+    .big-action-pill:active { transform: scale(0.92); }
+    .big-action-pill.hose { background: linear-gradient(180deg, #4CC9F0, #2A9FD6); }
+    .big-action-pill.hose.ready { animation: pulseGlow 0.7s infinite alternate; }
+    .big-action-pill.mud { background: linear-gradient(180deg, #9C6644, #7F4F24); }
+    .big-action-pill.turbo { background: linear-gradient(180deg, #FFB703, #FB8500); font-size: 21px; padding: 11px 24px; }
+    @keyframes pulseGlow {
+      from { transform: scale(1); box-shadow: 0 0 0 0 rgba(76,201,240,0.7); }
+      to   { transform: scale(1.08); box-shadow: 0 0 0 10px rgba(76,201,240,0); }
+    }
+
+    .drawer-pill {
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+      padding: 10px 14px; border-radius: 999px; border: 3px solid #D9ECFF;
+      background: #fff; font-weight: 900; font-size: 15px; color: #3D342E; cursor: pointer;
+    }
+    .drawer-pill.active { border-color: #4CC764; background: #EAF7EE; color: #1F5B35; }
+    .drawer-pill.dimmed { opacity: 0.6; border-color: #E2DDD5; background: #F7F5F0; }
 
     /* Phone Controller Modal (tucked cleanly behind 📱 button) */
     #phone-modal {
@@ -189,39 +274,10 @@
       padding: 9px 20px; border-radius: 999px; font-weight: 800; font-size: 15px;
       box-shadow: 0 6px 18px rgba(0,0,0,0.14);
     }
-
-        .start-title {
+    .start-title {
       font-size: clamp(32px, 8vw, 52px); font-weight: 900; color: #fff;
       text-shadow: 0 4px 0 #E88B1A, 0 8px 20px rgba(0,0,0,0.25);
       letter-spacing: -0.5px; margin-bottom: 6px;
-    }
-    .drawer-tools { display: flex; gap: 8px; flex-wrap: wrap; }
-    .drawer-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 8px 12px; border-radius: 14px; border: 2px solid #D9ECFF;
-      background: #fff; font-weight: 800; font-size: 13px; color: #3D342E; cursor: pointer;
-    }
-    .drawer-pill.active { border-color: #4CC764; background: #EAF7EE; color: #1F5B35; }
-    .drawer-pill.dimmed { opacity: 0.55; border-color: #E2DDD5; background: #F7F5F0; }
-
-    @media (max-width: 680px) {
-      .star-pill { font-size: 18px; padding: 5px 12px 5px 8px; gap: 6px; }
-      .star-pill img { width: 26px; height: 26px; }
-      .hud-right .icon-btn img { width: 52px; height: 52px; }
-      .hud-bottom .icon-btn img { width: 70px; height: 70px; }
-      .hud-bottom .icon-btn.big img { width: 74px; height: 74px; }
-      #garage-drawer {
-        left: 10px; right: 10px; top: auto;
-        bottom: max(10px, env(safe-area-inset-bottom));
-        width: auto; max-height: 54vh; border-radius: 22px;
-      }
-    }
-    @media (max-height: 460px) {
-      .star-pill { font-size: 17px; padding: 4px 10px 4px 7px; }
-      .star-pill img { width: 24px; height: 24px; }
-      .hud-right .icon-btn img { width: 48px; height: 48px; }
-      .hud-bottom .icon-btn img, .hud-bottom .icon-btn.big img { width: 64px; height: 64px; }
-      #garage-drawer { top: 8px; bottom: 8px; width: min(320px, 52vw); }
     }
 
     .pedal-btn {
@@ -245,43 +301,39 @@
     }
     .mode-pill:active { transform: scale(0.94); }
     .mode-pill.manual { background: #FF8C42; }
+
     @media (max-width: 680px) {
+      .star-pill { font-size: 18px; padding: 5px 12px 5px 8px; gap: 6px; }
+      .star-pill img { width: 26px; height: 26px; }
+      .hud-right .icon-btn img { width: 54px; height: 54px; }
       .pedal-btn.brake img { width: 86px; }
       .pedal-btn.gas img { width: 78px; }
       .horn-mini img { width: 48px; height: 48px; }
       .mode-pill { font-size: 13px; padding: 7px 13px; }
+      .dock-tab { width: 58px; height: 58px; }
+      .dock-tab img { width: 38px; height: 38px; }
+      .garage-dock-bar { gap: 8px; padding: 6px 10px; }
     }
     @media (max-height: 460px) {
+      .star-pill { font-size: 17px; padding: 4px 10px 4px 7px; }
+      .star-pill img { width: 24px; height: 24px; }
+      .hud-right .icon-btn img { width: 48px; height: 48px; }
       .pedal-btn.brake img { width: 76px; }
       .pedal-btn.gas img { width: 70px; }
       .horn-mini img { width: 44px; height: 44px; }
       .mode-pill { font-size: 12px; padding: 6px 12px; }
+      .dock-tab { width: 54px; height: 54px; }
+      .dock-tab img { width: 34px; height: 34px; }
+      .garage-subtray { padding: 6px 12px; }
+      .swatch { width: 42px; height: 42px; }
+      .choice-btn { min-width: 46px; height: 46px; font-size: 19px; }
+      #btn-garage-close { font-size: 18px; padding: 9px 18px; }
     }
     #paint-fx-canvas {
       position: fixed; inset: 0; width: 100vw; height: 100vh;
       pointer-events: none; z-index: 22;
     }
-    #garage-minigame-bar {
-      position: fixed; z-index: 26; display: none; align-items: center; gap: 10px;
-      background: rgba(255, 253, 244, 0.96); border: 4px solid #FFD93D;
-      border-radius: 999px; padding: 8px 14px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.22); pointer-events: auto;
-      font-weight: 900; color: #3D342E; font-size: 15px;
-      max-width: min(360px, 86vw);
-    }
-    #garage-minigame-bar.show { display: flex; }
-    .mg-progress-wrap {
-      width: 78px; height: 12px; border-radius: 999px;
-      background: rgba(61,52,46,0.14); overflow: hidden; flex-shrink: 0;
-    }
-    .mg-progress-fill {
-      height: 100%; width: 0%; border-radius: 999px;
-      background: #FF595E; transition: width 0.08s linear;
-    }
-    .mg-quick-btn {
-      border: none; background: #FFF0B3; border-radius: 999px;
-      padding: 4px 9px; font-size: 14px; font-weight: 900; cursor: pointer;
-    }
+    #steam-note { display: none; }
   </style>
   <script type="importmap">
     {
@@ -295,12 +347,8 @@
 <body>
   <div id="canvas-wrap"></div>
   <canvas id="paint-fx-canvas"></canvas>
-  <div id="garage-minigame-bar">
-    <img id="mg-icon" src="./art/textures/ui_tool_brush.png" alt="" style="width:32px;height:32px;object-fit:contain;flex-shrink:0;" />
-    <span id="mg-label">🎨 Rub the car!</span>
-    <div class="mg-progress-wrap"><div id="mg-fill" class="mg-progress-fill"></div></div>
-    <button id="mg-quick" class="mg-quick-btn" title="Splash now">🪣</button>
-  </div>
+  <div id="garage-hint-hand" aria-hidden="true">👆</div>
+  <button id="btn-garage-close" title="Go Drive!">▶️ DRIVE!</button>
 
   <div id="turn-banner">
     <img id="turn-banner-img" src="./art/textures/turn_arrow_left.png" alt="Turn" />
@@ -320,8 +368,8 @@
         <button id="btn-cam" class="icon-btn" title="Switch 1st / 3rd Person Camera">
           <img src="./art/textures/ui_btn_cam.png" alt="Camera View" />
         </button>
-        <button id="btn-garage" class="icon-btn" title="Worlds & Kid Garage">
-          <img src="./art/textures/ui_btn_garage.png" alt="Garage & Worlds" />
+        <button id="btn-garage" class="icon-btn" title="Garage & Wash">
+          <img src="./art/textures/ui_btn_garage.png" alt="Garage" />
         </button>
       </div>
     </div>
@@ -344,75 +392,56 @@
     </div>
   </div>
 
-  <!-- Kid Garage + STEAM Learning Drawer -->
+  <!-- Full-Screen App Store Kids Garage (Zero Scrolling, Chunky Bottom Dock) -->
   <aside id="garage-drawer" aria-label="Kid Garage">
-    <div class="garage-head">
-      <h2 class="garage-title">🔧 Worlds &amp; Garage</h2>
-      <button id="btn-garage-close" class="garage-close" title="Done">✓</button>
+    <!-- Tab 1: Mud-to-Sparkle Wash -->
+    <div class="garage-subtray active" data-panel="wash">
+      <div class="wash-dots" aria-label="Soap Scrub Progress">
+        <span class="wash-dot" id="wash-dot-1">🫧</span>
+        <span class="wash-dot" id="wash-dot-2">🫧</span>
+        <span class="wash-dot" id="wash-dot-3">🫧</span>
+      </div>
+      <button id="btn-rinse-hose" class="big-action-pill hose">🚿 Rinse!</button>
+      <button id="btn-splash-mud" class="big-action-pill mud">🟤 Mud!</button>
     </div>
 
-    <div class="station">
-      <div class="station-label">🗺️ Road World &amp; Helpers</div>
-      <div class="row" role="group" aria-label="Road Themes">
-        <button class="theme-btn active" data-theme="countryside" title="Countryside"><img src="./art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
-        <button class="theme-btn" data-theme="city" title="Toy City"><img src="./art/textures/ui_theme_city.png" alt="Toy City" /></button>
-        <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img src="./art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
-        <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="./art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
-      </div>
-      <div class="drawer-tools" style="margin-top:8px">
-        <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide Car: ON</button>
-        <button id="btn-phone" class="drawer-pill" title="Share & Parent Summary">📱 Share &amp; Parents</button>
-      </div>
+    <!-- Tab 2: Instant Splash Paint + Color Mixing -->
+    <div class="garage-subtray" data-panel="paint" id="paint-row">
+      <button class="swatch active" data-paint="playerRed" data-name="Red" style="background:#E84A43" title="Red"></button>
+      <button class="swatch" data-paint="playerBlue" data-name="Blue" style="background:#3B9AE1" title="Blue"></button>
+      <button class="swatch" data-paint="playerYellow" data-name="Yellow" style="background:#F6C844" title="Yellow"></button>
+      <button class="swatch" data-paint="playerGreen" data-name="Green" style="background:#4CC764" title="Green"></button>
+      <button class="swatch" data-paint="playerPurple" data-name="Purple" style="background:#9B6BFF" title="Purple"></button>
+      <button class="swatch" data-paint="playerOrange" data-name="Orange" style="background:#FF8C42" title="Orange"></button>
+      <div class="tray-divider"></div>
+      <button class="mix-pill" data-mix="orange">🔴+🟡</button>
+      <button class="mix-pill" data-mix="green">🔵+🟡</button>
+      <button class="mix-pill" data-mix="purple">🔴+🔵</button>
     </div>
 
-    <div class="station">
-      <div class="station-label">🧼 Car Wash & Shine</div>
-      <div class="row">
-        <button id="btn-car-wash" class="choice-btn" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;">
-          <img src="./art/textures/ui_tool_sponge.png" alt="" style="width:24px;height:24px;object-fit:contain;" />
-          <span>Wash with Bubbles!</span>
-        </button>
+    <!-- Tab 3: 1-Tap Boing Parts (Wheels, Drivers, Toppers, Stickers) -->
+    <div class="garage-subtray" data-panel="parts">
+      <div id="wheel-row" style="display:flex;gap:8px;align-items:center;">
+        <button class="choice-btn" data-wheel="small" title="Small Wheels">🛞S</button>
+        <button class="choice-btn active" data-wheel="medium" title="Medium Wheels">🛞M</button>
+        <button class="choice-btn" data-wheel="big" title="Big Monster Wheels">🛞XL</button>
       </div>
-    </div>
-
-    <div class="station">
-      <div class="station-label">🎨 Paint & Color Mixing</div>
-      <div class="row" id="paint-row">
-        <button class="swatch active" data-paint="playerRed" data-name="Red" style="background:#E84A43" title="Red"></button>
-        <button class="swatch" data-paint="playerBlue" data-name="Blue" style="background:#3B9AE1" title="Blue"></button>
-        <button class="swatch" data-paint="playerYellow" data-name="Yellow" style="background:#F6C844" title="Yellow"></button>
-        <button class="swatch" data-paint="playerGreen" data-name="Green" style="background:#4CC764" title="Green"></button>
-        <button class="swatch" data-paint="playerPurple" data-name="Purple" style="background:#9B6BFF" title="Purple"></button>
-        <button class="swatch" data-paint="playerOrange" data-name="Orange" style="background:#FF8C42" title="Orange"></button>
+      <div class="tray-divider"></div>
+      <div id="driver-row" style="display:flex;gap:8px;align-items:center;">
+        <button class="choice-btn active" data-driver="driver_bear" title="Bear">🐻</button>
+        <button class="choice-btn" data-driver="driver_bunny" title="Bunny">🐰</button>
+        <button class="choice-btn" data-driver="driver_dino" title="Dino">🦕</button>
       </div>
-      <div class="row" style="margin-top:8px">
-        <button class="mix-pill" data-mix="orange">🔴 + 🟡 = 🟠</button>
-        <button class="mix-pill" data-mix="green">🔵 + 🟡 = 🟢</button>
-        <button class="mix-pill" data-mix="purple">🔴 + 🔵 = 🟣</button>
+      <div class="tray-divider"></div>
+      <div id="topper-row" style="display:flex;gap:8px;align-items:center;">
+        <button class="choice-btn active" data-topper="star_antenna" title="Star">⭐</button>
+        <button class="choice-btn" data-topper="propeller" title="Propeller">🚁</button>
+        <button class="choice-btn" data-topper="siren" title="Siren">🚨</button>
+        <button class="choice-btn" data-topper="crown" title="Crown">👑</button>
+        <button class="choice-btn" data-topper="none" title="None">✖️</button>
       </div>
-    </div>
-
-    <div class="station">
-      <div class="station-label">🛞 Wheel Size (Physics)</div>
-      <div class="row" id="wheel-row">
-        <button class="choice-btn" data-wheel="small">Small</button>
-        <button class="choice-btn active" data-wheel="medium">Medium</button>
-        <button class="choice-btn" data-wheel="big">Big Monster</button>
-      </div>
-    </div>
-
-    <div class="station">
-      <div class="station-label">⚡ Speed (1 - 2 - 3)</div>
-      <div class="row" id="speed-row">
-        <button class="choice-btn" data-speed="1"><img src="./art/textures/ui_speed_turtle.png" alt="1 Slow" /> 1</button>
-        <button class="choice-btn active" data-speed="2"><img src="./art/textures/ui_speed_bunny.png" alt="2 Medium" /> 2</button>
-        <button class="choice-btn" data-speed="3"><img src="./art/textures/ui_speed_cheetah.png" alt="3 Fast" /> 3</button>
-      </div>
-    </div>
-
-    <div class="station">
-      <div class="station-label">⭐ Shape Stickers</div>
-      <div class="row" id="decal-row">
+      <div class="tray-divider"></div>
+      <div id="decal-row" style="display:flex;gap:8px;align-items:center;">
         <button class="choice-btn active" data-decal="star"><img src="./art/textures/decal_star.png" alt="Star" /></button>
         <button class="choice-btn" data-decal="heart"><img src="./art/textures/decal_heart.png" alt="Heart" /></button>
         <button class="choice-btn" data-decal="circle"><img src="./art/textures/decal_circle.png" alt="Circle" /></button>
@@ -421,25 +450,37 @@
       </div>
     </div>
 
-    <div class="station">
-      <div class="station-label">🐻 Driver & Roof Topper</div>
-      <div class="row" id="driver-row">
-        <button class="choice-btn active" data-driver="driver_bear">🐻</button>
-        <button class="choice-btn" data-driver="driver_bunny">🐰</button>
-        <button class="choice-btn" data-driver="driver_dino">🦕</button>
+    <!-- Tab 4: 3-Mash Turbo Launch -> Drive! -->
+    <div class="garage-subtray" data-panel="turbo">
+      <div id="speed-row" style="display:flex;gap:8px;align-items:center;">
+        <button class="choice-btn" data-speed="1"><img src="./art/textures/ui_speed_turtle.png" alt="Slow" /></button>
+        <button class="choice-btn active" data-speed="2"><img src="./art/textures/ui_speed_bunny.png" alt="Medium" /></button>
+        <button class="choice-btn" data-speed="3"><img src="./art/textures/ui_speed_cheetah.png" alt="Fast" /></button>
       </div>
-      <div class="row" id="topper-row" style="margin-top:6px">
-        <button class="choice-btn active" data-topper="star_antenna">⭐</button>
-        <button class="choice-btn" data-topper="propeller">🚁</button>
-        <button class="choice-btn" data-topper="siren">🚨</button>
-        <button class="choice-btn" data-topper="crown">👑</button>
-        <button class="choice-btn" data-topper="none">✖️</button>
-      </div>
+      <div class="tray-divider"></div>
+      <button id="btn-turbo-mash" class="big-action-pill turbo">⚡ TURBO! (0/3)</button>
     </div>
 
-    <div id="steam-note">
-      💡 <strong>Parent STEAM Note:</strong> Tap colors, wheels, animals, and shapes to explore color mixing, physics, counting 1-3, and geometry!
+    <!-- Tab 5: Worlds & Helpers -->
+    <div class="garage-subtray" data-panel="worlds">
+      <button class="theme-btn active" data-theme="countryside" title="Countryside"><img src="./art/textures/ui_theme_countryside.png" alt="Countryside" /></button>
+      <button class="theme-btn" data-theme="city" title="Toy City"><img src="./art/textures/ui_theme_city.png" alt="Toy City" /></button>
+      <button class="theme-btn" data-theme="beach" title="Sunny Beach"><img src="./art/textures/ui_theme_beach.png" alt="Sunny Beach" /></button>
+      <button class="theme-btn" data-theme="dino" title="Dino Valley"><img src="./art/textures/ui_theme_dino.png" alt="Dino Valley" /></button>
+      <div class="tray-divider"></div>
+      <button id="btn-guide" class="drawer-pill active" title="Toggle Guide Car">🚗 Guide: ON</button>
+      <button id="btn-phone" class="drawer-pill" title="Share & Parent Summary">📱 Parents</button>
     </div>
+
+    <!-- Main 5-Icon Bottom Dock -->
+    <div class="garage-dock-bar" role="tablist" aria-label="Garage Stations">
+      <button class="dock-tab active" data-tab="wash" title="Wash"><img src="./art/textures/ui_tool_sponge.png" alt="Wash" /></button>
+      <button class="dock-tab" data-tab="paint" title="Paint"><img src="./art/textures/ui_tool_brush.png" alt="Paint" /></button>
+      <button class="dock-tab" data-tab="parts" title="Parts"><img src="./art/textures/ui_tool_wrench.png" alt="Parts" /></button>
+      <button class="dock-tab" data-tab="turbo" title="Turbo"><img src="./art/textures/ui_tool_pump.png" alt="Turbo" /></button>
+      <button class="dock-tab" data-tab="worlds" title="Worlds"><img src="./art/textures/ui_theme_countryside.png" alt="Worlds" /></button>
+    </div>
+    <div id="steam-note"></div>
   </aside>
 
   <!-- iPhone Steering Wheel Modal -->
@@ -448,7 +489,7 @@
       <h2>📱 iPhone Steering Wheel</h2>
       <p>Open this link on your iPhone (same Wi-Fi) and turn your phone sideways to steer on the TV or screen:</p>
       <div style="display:flex;justify-content:center;margin:10px 0">
-        <img id="phone-qr" alt="Scan to steer" style="display:none" />
+        <img id="phone-qr" style="display:none" alt="Scan QR with iPhone" onerror="this.parentElement.style.display='none'" style="width:160px;height:160px;border-radius:14px;border:3px solid #D9ECFF;background:#fff;padding:6px" />
       </div>
       <div class="url-box" id="phone-url">Loading...</div>
       <p id="phone-status" style="font-weight:700;color:#245C3B">Waiting for phone...</p>
@@ -469,8 +510,7 @@
     </button>
     <div class="start-hint">Tilt your phone to steer!</div>
   </div>
-  </div>
 
-  <script type="module" src="./src/game.js?v=12"></script>
+  <script type="module" src="./src/game.js?v=13"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ import {
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
 import { buildWorld, THEMES } from './worldBuilder.js';
-import { createAudio } from './audio.js';
+import { createAudio } from './audio.js?v=45';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -64,6 +64,7 @@ const track = createTrack();
 const sim = createSimState(track);
 const world = buildWorld(scene, track, sim);
 const audio = createAudio();
+window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
@@ -1784,6 +1785,7 @@ function animate(now) {
 
   updateInput();
   stepSim(sim, track, input, dt);
+  audio.updateDriving(sim.player.speed, sim.player.offroad, input.throttle, input.brake, sim.player.steer, sim.player.jumpY, garageOpen || charSelectActive);
 
   if (debugPanel && debugPanel.classList.contains('open')) {
     if (dbgRawDeg) dbgRawDeg.textContent = latestRawTiltDeg.toFixed(1) + '°';

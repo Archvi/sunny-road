@@ -13,7 +13,7 @@ import {
   setCarDirt,
   setFirstPersonMode,
 } from './carBuilder.js';
-import { mountCharacter, updateMountedCharacter, loadDriverModel } from './characters.js';
+import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
 import { buildWorld, THEMES } from './worldBuilder.js';
 import { createAudio } from './audio.js';
 
@@ -845,9 +845,12 @@ const returnStartStep = document.getElementById('return-start-step');
 const btnStartGarage = document.getElementById('btn-start-garage');
 
 const DRIVER_META = {
-  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',   img: './art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
-  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',   img: './art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
-  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer', img: './art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
+  driver_bear:  { name: '🐻 Bear',  tag: 'Cozy Cruiser',    img: './art/textures/ui_driver_bear.png',  ring: 0xFFB84D },
+  driver_bunny: { name: '🐰 Bunny', tag: 'Speed Hopper',    img: './art/textures/ui_driver_bunny.png', ring: 0xFF8EC7 },
+  driver_dino:  { name: '🦕 Dino',  tag: 'Stomp Explorer',  img: './art/textures/ui_driver_dino.png',  ring: 0x5CE07B },
+  driver_cat:   { name: '🐱 Cat',   tag: 'Tabby Drifter',   img: './art/textures/ui_driver_cat.png',   ring: 0xFF9F43 },
+  driver_panda: { name: '🐼 Panda', tag: 'Bamboo Buddy',    img: './art/textures/ui_driver_panda.png', ring: 0x4CC764 },
+  driver_robot: { name: '🤖 Robot', tag: 'Turbo Bot',       img: './art/textures/ui_driver_robot.png', ring: 0x4CC9F0 },
 };
 let selectedHeroDriver = savedBuild.driver || 'driver_bear';
 let charSelectActive = false;
@@ -1487,6 +1490,7 @@ function animate(now) {
     heroAnchor.rotation.y = sim.player.heading + Math.PI + Math.sin(t * 1.15) * 0.34 + heroAnim.spin;
     const breath = 1 + Math.sin(t * 3.4) * 0.03;
     heroAnchor.scale.set(heroAnim.scalePop / breath, heroAnim.scalePop * breath, heroAnim.scalePop / breath);
+    animateHeroJoints(heroAnim.model, t, heroAnim.jump);
 
     // Frame hero prominently on the right side clear of the left roster panel!
     const w = window.innerWidth;

@@ -128,6 +128,27 @@ registerCharacter('driver_dino', {
   glbUrl: './art/characters/driver_dino.glb',
   build: () => buildFallbackDriver(0x62C370),
 });
+registerCharacter('driver_cat', {
+  name: 'Cat',
+  emoji: '🐱',
+  slot: 'seat',
+  glbUrl: './art/characters/driver_cat.glb',
+  build: () => buildFallbackDriver(0xFF9F43),
+});
+registerCharacter('driver_panda', {
+  name: 'Panda',
+  emoji: '🐼',
+  slot: 'seat',
+  glbUrl: './art/characters/driver_panda.glb',
+  build: () => buildFallbackDriver(0xF5F6FA),
+});
+registerCharacter('driver_robot', {
+  name: 'Robot',
+  emoji: '🤖',
+  slot: 'seat',
+  glbUrl: './art/characters/driver_robot.glb',
+  build: () => buildFallbackDriver(0x54C7EC),
+});
 
 // Roof Toppers (character_roof_anchor)
 registerCharacter('star_antenna', { name: 'Star', emoji: '⭐', slot: 'roof', build: buildStarAntenna });
@@ -224,4 +245,33 @@ export function updateMountedCharacter(mounted, { steer = 0, speed = 0, time = 0
     mounted.obj.position.y = baseY + Math.abs(Math.sin(time * (mounted.cheerTimer > 0 ? 14 : 6))) * bounceAmp;
     mounted.obj.rotation.z = -steer * 0.16;
   }
+}
+
+// Animate Rig's named character joints (head, arm_l, arm_r, ear_l, ear_r, tail)
+export function animateHeroJoints(model, time = 0, excite = 0) {
+  if (!model) return;
+  const ex = Math.max(0, Math.min(1, excite));
+  const head = model.getObjectByName('head');
+  const armL = model.getObjectByName('arm_l');
+  const armR = model.getObjectByName('arm_r');
+  const earL = model.getObjectByName('ear_l');
+  const earR = model.getObjectByName('ear_r');
+  const tail = model.getObjectByName('tail');
+
+  if (head) {
+    head.rotation.z = Math.sin(time * 2.4) * (0.08 + ex * 0.14);
+    head.rotation.y = Math.sin(time * 1.5) * 0.18;
+    head.rotation.x = Math.sin(time * 3.2) * (0.04 + ex * 0.08);
+  }
+  if (armL) {
+    armL.rotation.z = 0.28 + Math.sin(time * (4.2 + ex * 8)) * (0.22 + ex * 0.55);
+    armL.rotation.x = -0.15 - ex * 0.35;
+  }
+  if (armR) {
+    armR.rotation.z = -0.28 - Math.sin(time * (4.2 + ex * 8) + 0.6) * (0.22 + ex * 0.55);
+    armR.rotation.x = -0.15 - ex * 0.35;
+  }
+  if (earL) earL.rotation.z = Math.sin(time * (3.6 + ex * 7)) * (0.10 + ex * 0.22);
+  if (earR) earR.rotation.z = -Math.sin(time * (3.6 + ex * 7) + 0.4) * (0.10 + ex * 0.22);
+  if (tail) tail.rotation.y = Math.sin(time * (5.0 + ex * 8)) * (0.35 + ex * 0.35);
 }

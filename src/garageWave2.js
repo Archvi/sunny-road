@@ -262,7 +262,7 @@ export function createGarageWave2(ctx) {
     // Pump beside the rear-left of the car, front (+Z) turned toward the rear-left camera.
     // pump stands behind the rear-left corner, its gauge front (+Z) turned to the rear-left camera,
     // holster side (+X) facing the car's fuel port
-    const p = carLocalToWorld(-2.45, 0, 0.55);
+    const p = carLocalToWorld(-2.80, 0, 0.55);
     fuel.root.position.copy(p);
     fuel.root.quaternion.copy(playerRig.root.quaternion);
     fuel.root.rotateY(-0.62);

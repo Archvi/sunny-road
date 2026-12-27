@@ -84,7 +84,7 @@ export function createGarageWave2(ctx) {
 
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=62'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=63'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -468,6 +468,7 @@ export function createGarageWave2(ctx) {
     const starAt = portWorld(new THREE.Vector3());
     for (let i = 0; i < 6; i++) ctx.spawnFairySparkle(starAt);
     ctx.recordSkill && ctx.recordSkill('Fuel & Pump (Color Match)');
+    ctx.onStationComplete && ctx.onStationComplete('fuel'); // v63 star jar
     const pill = document.getElementById('step-pill-fuel');
     if (pill) pill.classList.add('done');
     syncFuelUI();
@@ -614,7 +615,7 @@ export function createGarageWave2(ctx) {
   const texLoader = new THREE.TextureLoader();
   function loadStickerTextures() {
     return Promise.all(STICKER_IDS.map((id) => new Promise((resolve) => {
-      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=62'), (t) => {
+      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=63'), (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         stickers.textures[id] = t;

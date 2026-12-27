@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=62';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=63';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -14,14 +14,15 @@ import {
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=62';
-import { createGarageUnit2 } from './garageUnit2.js?v=62';
-import { createGaragePaint } from './garagePaint.js?v=62';
-import { createGarageWave2 } from './garageWave2.js?v=62';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=62';
+} from './carBuilder.js?v=63';
+import { createGarageUnit2 } from './garageUnit2.js?v=63';
+import { createGaragePaint } from './garagePaint.js?v=63';
+import { createGarageWave2 } from './garageWave2.js?v=63';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=63';
+import { createGarageWave3 } from './garageWave3.js?v=63';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=62';
-import { createAudio } from './audio.js?v=62';
+import { buildWorld, THEMES } from './worldBuilder.js?v=63';
+import { createAudio } from './audio.js?v=63';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -73,7 +74,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=62'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=63'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -242,7 +243,7 @@ const stepDotsEl = document.getElementById('garage-step-dots');
 
 // === Garage Unit 1 (v56): 4-angle wash + 1-by-1 tyre pump ===
 const WASH_SIDES = ['front', 'left', 'back', 'right'];
-const WASH_SIDE_DONE_AT = 0.75; // auto-finish a side at ~75% scrubbed (no speck chasing)
+let WASH_SIDE_DONE_AT = 0.75; // auto-finish a side at ~75% scrubbed (no speck chasing); v63 age band adjusts it
 let washSide = 0;
 let washSideProg = [0, 0, 0, 0];
 let washAllDone = false;
@@ -258,7 +259,7 @@ let washSpinT = -1;             // >= 0 while the celebratory 360° sparkle spin
 const WASH_SPIN_DUR = 2.6;
 
 const TYRE_ORDER = ['fl', 'fr', 'rl', 'rr'];
-const PUMPS_PER_TYRE = 3;       // 2–3 quick pumps; 3 plump taps fill a tyre
+let PUMPS_PER_TYRE = 3;       // 2–3 quick pumps; 3 plump taps fill a tyre; v63 Builder band uses 4
 let tyreIdx = 0;
 let tyrePumps = [0, 0, 0, 0];
 let airAllDone = false;
@@ -355,6 +356,7 @@ function finishAngleWash() {
   [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => spawnSplatter(cx, cy, c, 7));
   hopCar(0.4);
   markCheckup('wash');
+  awardCheckupStar('wash');
   recordSkill('Sequencing & Care (Car Wash)');
   hideHintHand();
   updateWashUI();
@@ -462,6 +464,7 @@ function updateTyrePumpSequence() {
     const cy = window.innerHeight * 0.38;
     [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => spawnSplatter(cx, cy, c, 7));
     markCheckup('air');
+    awardCheckupStar('air');
     recordSkill('Car Checkup (Tire Pump)');
     const pill = document.getElementById('step-pill-air');
     if (pill) pill.classList.add('done');
@@ -619,8 +622,8 @@ function advanceEngineFixBeat(clientX, clientY) {
 const garageU2 = createGarageUnit2({
   scene, camera, playerRig, audio, artUrl,
   spawnSplatter, spawnBubbles, hopCar, kidSay,
-  markTireDone: () => { const pill = document.getElementById('step-pill-tire'); if (pill) pill.classList.add('done'); recordSkill('Tyre Change (3-Shape Lug Nuts)'); },
-  markFixDone: () => { markCheckup('charge'); recordSkill('Engine Fix (Repair Box)'); },
+  markTireDone: () => { const pill = document.getElementById('step-pill-tire'); if (pill) pill.classList.add('done'); awardCheckupStar('tire'); recordSkill('Tyre Change (3-Shape Lug Nuts)'); },
+  markFixDone: () => { markCheckup('charge'); awardCheckupStar('fix'); recordSkill('Engine Fix (Repair Box)'); },
 });
 
 function setGarageMode(mode, targetTab = null) {
@@ -640,7 +643,39 @@ const wave2 = createGarageWave2({
   spawnSplatter, spawnBubbles, spawnFairySparkle, hopCar,
   saveCarBuild: (patch) => saveCarBuild(patch),
   recordSkill,
+  onStationComplete: (station) => awardCheckupStar(station),
 });
+
+// === v63 Wave 3A: Star Jar, Mystery Crate & Parent Gate ===
+function applyAgeBand(band) {
+  const builder = band === 'builder';
+  // 3-4 Explorer: extra-forgiving wash + 3 gentle pumps. 5-6 Builder: a bit more scrubbing + 4 pumps.
+  WASH_SIDE_DONE_AT = builder ? 0.9 : 0.62;
+  PUMPS_PER_TYRE = builder ? 4 : 3;
+}
+const RIM_NODES = ['paint_rim_fl', 'paint_rim_fr', 'paint_rim_rl', 'paint_rim_rr'];
+const wave3 = createGarageWave3({
+  scene, camera, playerRig, audio, artUrl,
+  spawnSplatter, hopCar,
+  onAgeBand: (band) => applyAgeBand(band),
+  paintAll: (hex) => {
+    garagePaint.paintAll(hex);
+    saveCarBuild({ paintZones: garagePaint.getColors() });
+  },
+  rainbowRims: (palette) => {
+    RIM_NODES.forEach((n, i) => {
+      const node = playerRig.root.getObjectByName(n);
+      if (!node) return;
+      node.traverse((m) => { if (m.isMesh && m.material && m.material.color) m.material.color.setHex(palette[(i * 2 + 1) % palette.length]); });
+    });
+  },
+  equipHorn: (id) => chooseHorn(id),
+  chooseHorn: (id, btn) => chooseHorn(id, btn),
+  getHorn: () => equippedHorn,
+});
+function awardCheckupStar(station) {
+  wave3.awardStar(station, { x: window.innerWidth * 0.5, y: window.innerHeight * 0.4 });
+}
 
 // === v62 Wave 2D: Weather & Gear Prep ===
 const weatherFx = createGarageWeather({
@@ -871,7 +906,7 @@ function hopCar(strength = 0.24) {
 }
 
 // === v60 Wave 2B: Horn & Sound Studio ===
-const HORN_IDS = ['duck', 'rev', 'giggle', 'yawn'];
+const HORN_IDS = ['duck', 'rev', 'giggle', 'yawn', 'party'];
 let equippedHorn = null;
 const hornFx = { t: -1, dur: 1.0 };
 ensureHornHeadlights(playerRig);
@@ -910,6 +945,7 @@ function chooseHorn(id, btn) {
 function honkLiveHorn() {
   audio.playHorn();
   triggerHornFx();
+  wave3.onHonk(); // v63 Rainbow Confetti Boost / Party Horn
 }
 
 // Per-frame playful bounce + tilt + headlight wink.
@@ -1469,7 +1505,7 @@ function enableLocalTilt() {
 const STORAGE_ONBOARD_KEY = 'sunnyRoadOnboarded';
 const STORAGE_BUILD_KEY = 'sunnyRoadCarBuild';
 if (params.get('reset') === '1') {
-  try { localStorage.removeItem(STORAGE_ONBOARD_KEY); localStorage.removeItem(STORAGE_BUILD_KEY); } catch {}
+  try { localStorage.removeItem(STORAGE_ONBOARD_KEY); localStorage.removeItem(STORAGE_BUILD_KEY); localStorage.removeItem('sunnyRoad_wave3_v1'); } catch {}
 }
 
 function readSavedBuild() {
@@ -1543,6 +1579,7 @@ if (savedBuild.paintZones) {
   currentPaintHex = savedBuild.paintHex;
   setCarPaint(playerRig, savedBuild.paintHex);
 }
+wave3.restoreRewards(); // v63 bonus rewards (after paint restore so Rainbow Rims win)
 if (savedBuild.wheels) {
   applyTuning(sim, { wheelSize: savedBuild.wheels });
   setCarWheelSize(playerRig, savedBuild.wheels);
@@ -2851,6 +2888,8 @@ window.__v59QA = () => ({
   cam: camera.position.toArray().map((v) => +v.toFixed(2)),
 });
 
+window.__v63Award = (station = 'qa') => awardCheckupStar(station); // QA hook: calls the real star-award path
+window.__v63QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid, ageBand: window.__ageBand, washDoneAt: WASH_SIDE_DONE_AT, pumpsPerTyre: PUMPS_PER_TYRE, horn: equippedHorn, washAllDone, airAllDone, storage: (() => { try { return JSON.parse(localStorage.getItem('sunnyRoad_wave3_v1') || 'null'); } catch { return null; } })(), ...wave3.state() });
 window.__v62QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid, savedWeather: readSavedBuild().weather || null, driving: !garageOpen, cam: camera.position.toArray().map((v) => +v.toFixed(2)), ...weatherFx.state() });
 window.__v61QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid, savedStickers: (readSavedBuild().stickers || []).length, orbit: +garageOrbitOffset.toFixed(3), ...wave2.state() });
 window.__v60QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, horn: equippedHorn, audioHorn: audio.getHornStyle(), hornFxT: +hornFx.t.toFixed(2), wink: playerRig.hornHeadlights ? +playerRig.hornHeadlights.level.toFixed(2) : null, glows: (playerRig.hornHeadlights?.glows || []).map((m) => m.name + '@' + m.position.toArray().map((v) => +v.toFixed(2)).join('/')), rootY: +playerRig.root.position.y.toFixed(3), rootRoll: +playerRig.root.rotation.z.toFixed(3), hoodLid: !!playerRig.hoodLid, saved: readSavedBuild().horn || null, driving: !garageOpen });

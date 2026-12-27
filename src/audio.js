@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=62',
-  engineHigh: 'engine_loop.mp3?v=62',
+  engineLow:  'engine_idle.mp3?v=63',
+  engineHigh: 'engine_loop.mp3?v=63',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=62',
+  brake:   'brake.mp3?v=63',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -29,6 +29,10 @@ export function createAudio() {
   const buffers = new Map();
 
   let masterGain = null;
+  let sfxBus = null;
+  let musicBus = null;
+  let sfxEnabled = true;
+  let musicEnabled = true;
   let engineSrc = null;
   let engineGain = null;
   // Real CC0 dual-layer sports car engine (Maserati GranTurismo Ferrari V8 Sport Mode, low + high RPM)
@@ -108,6 +112,13 @@ export function createAudio() {
       masterGain = ctx.createGain();
       masterGain.gain.value = muted ? 0 : 0.92;
       masterGain.connect(ctx.destination);
+      // v63 Parent Gate: separate Music / SFX buses under the master mute.
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = sfxEnabled ? 1 : 0;
+      sfxBus.connect(sfxBus);
+      musicBus = ctx.createGain();
+      musicBus.gain.value = musicEnabled ? 1 : 0;
+      musicBus.connect(sfxBus);
     }
     if (ctx.state !== 'running' && ctx.state !== 'closed') {
       ctx.resume().catch(() => {});
@@ -170,7 +181,7 @@ export function createAudio() {
       brakePadFilter.Q.value = 1.4;
       brakePadGain = ctx.createGain();
       brakePadGain.gain.value = 0.0;
-      brakePadSrc.connect(brakePadFilter).connect(brakePadGain).connect(masterGain);
+      brakePadSrc.connect(brakePadFilter).connect(brakePadGain).connect(sfxBus);
       brakePadSrc.start();
     }
     if (!brakeSquealSrc) {
@@ -183,7 +194,7 @@ export function createAudio() {
       brakeSquealFilter.Q.value = 9.5;
       brakeSquealGain = ctx.createGain();
       brakeSquealGain.gain.value = 0.0;
-      brakeSquealSrc.connect(brakeSquealFilter).connect(brakeSquealGain).connect(masterGain);
+      brakeSquealSrc.connect(brakeSquealFilter).connect(brakeSquealGain).connect(sfxBus);
       brakeSquealSrc.start();
     }
     // 2. Tire road roll, off-road gravel/grass rumble, and cornering scuff
@@ -200,7 +211,7 @@ export function createAudio() {
       tireRollFilter.Q.value = 0.85;
       tireRollGain = ctx.createGain();
       tireRollGain.gain.value = 0.0;
-      tireRollSrc.connect(tireRollFilter).connect(tireRollGain).connect(masterGain);
+      tireRollSrc.connect(tireRollFilter).connect(tireRollGain).connect(sfxBus);
       tireRollSrc.start();
     }
     if (!tireOffroadSrc) {
@@ -213,7 +224,7 @@ export function createAudio() {
       tireOffroadFilter.Q.value = 1.6;
       tireOffroadGain = ctx.createGain();
       tireOffroadGain.gain.value = 0.0;
-      tireOffroadSrc.connect(tireOffroadFilter).connect(tireOffroadGain).connect(masterGain);
+      tireOffroadSrc.connect(tireOffroadFilter).connect(tireOffroadGain).connect(sfxBus);
       tireOffroadSrc.start();
     }
     if (!tireScuffSrc) {
@@ -226,7 +237,7 @@ export function createAudio() {
       tireScuffFilter.Q.value = 4.2;
       tireScuffGain = ctx.createGain();
       tireScuffGain.gain.value = 0.0;
-      tireScuffSrc.connect(tireScuffFilter).connect(tireScuffGain).connect(masterGain);
+      tireScuffSrc.connect(tireScuffFilter).connect(tireScuffGain).connect(sfxBus);
       tireScuffSrc.start();
     }
   }
@@ -264,7 +275,7 @@ export function createAudio() {
       sportLowSrc.buffer = lowBuf;
       sportLowSrc.loop = true;
       sportLowSrc.playbackRate.value = 0.90;
-      sportLowSrc.connect(sportLowFilter).connect(sportLowGain).connect(masterGain);
+      sportLowSrc.connect(sportLowFilter).connect(sportLowGain).connect(sfxBus);
       sportLowSrc.start();
     }
     if (!sportHighSrc && buffers.has('engineHigh')) {
@@ -275,7 +286,7 @@ export function createAudio() {
       sportHighSrc.buffer = highBuf;
       sportHighSrc.loop = true;
       sportHighSrc.playbackRate.value = 0.78;
-      sportHighSrc.connect(sportHighGain).connect(masterGain);
+      sportHighSrc.connect(sportHighGain).connect(sfxBus);
       sportHighSrc.start();
     }
   }
@@ -287,7 +298,7 @@ export function createAudio() {
     bgmSrc = ctx.createBufferSource();
     bgmSrc.buffer = buffers.get('bgm');
     bgmSrc.loop = true;
-    bgmSrc.connect(bgmGain).connect(masterGain);
+    bgmSrc.connect(bgmGain).connect(musicBus);
     bgmSrc.start();
   }
 
@@ -299,7 +310,7 @@ export function createAudio() {
       birdsSrc = ctx.createBufferSource();
       birdsSrc.buffer = buffers.get('birds');
       birdsSrc.loop = true;
-      birdsSrc.connect(birdsGain).connect(masterGain);
+      birdsSrc.connect(birdsGain).connect(musicBus);
       birdsSrc.start();
     }
     if (!wavesSrc && buffers.has('waves')) {
@@ -308,7 +319,7 @@ export function createAudio() {
       wavesSrc = ctx.createBufferSource();
       wavesSrc.buffer = buffers.get('waves');
       wavesSrc.loop = true;
-      wavesSrc.connect(wavesGain).connect(masterGain);
+      wavesSrc.connect(wavesGain).connect(musicBus);
       wavesSrc.start();
     }
     applyThemeAmbience();
@@ -327,7 +338,7 @@ export function createAudio() {
   }
 
   function playSample(key, { gain = 0.5, rate = 1.0, delay = 0 } = {}) {
-    if (muted) return;
+    if (muted || !sfxEnabled) return;
     const ac = ensureContext();
     if (!ac || !masterGain) return;
     const buf = buffers.get(key);
@@ -338,7 +349,7 @@ export function createAudio() {
     src.buffer = buf;
     src.playbackRate.setValueAtTime(Math.max(0.5, Math.min(2.2, rate)), now);
     g.gain.setValueAtTime(gain, now);
-    src.connect(g).connect(masterGain);
+    src.connect(g).connect(sfxBus);
     src.start(now);
   }
 
@@ -373,7 +384,7 @@ export function createAudio() {
     f.frequency.value = 520;
     g.gain.setValueAtTime(Math.max(0.0001, engineTuning.popGain), now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    o.connect(f).connect(g).connect(masterGain);
+    o.connect(f).connect(g).connect(sfxBus);
     o.start(now);
     o.stop(now + 0.085);
   }
@@ -525,7 +536,7 @@ export function createAudio() {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
-    o.connect(g).connect(masterGain);
+    o.connect(g).connect(sfxBus);
     o.start(t0); o.stop(t0 + 0.34);
   }
   function playFuelGlug(level = 0) {
@@ -544,7 +555,7 @@ export function createAudio() {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.22, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
-      o.connect(g).connect(masterGain);
+      o.connect(g).connect(sfxBus);
       o.start(t); o.stop(t + 0.09);
     }
   }
@@ -563,13 +574,13 @@ export function createAudio() {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      o.connect(g).connect(masterGain);
+      o.connect(g).connect(sfxBus);
       o.start(t); o.stop(t + 0.18);
     });
   }
 
   // === v60 Wave 2B: Horn & Sound Studio — 4 synthesized kid-friendly horns ===
-  const HORN_STYLES = ['duck', 'rev', 'giggle', 'yawn'];
+  const HORN_STYLES = ['duck', 'rev', 'giggle', 'yawn', 'party']; // 'party' = v63 bonus Turbo Party Horn
   let hornStyle = null; // null = classic horn sample (nothing equipped yet)
   function setHornStyle(style) {
     hornStyle = HORN_STYLES.includes(style) ? style : null;
@@ -603,7 +614,7 @@ export function createAudio() {
       lp.frequency.value = 3200;
       const g = ac.createGain();
       hornEnv(g, t, 0.2, 0.34, 0.012);
-      o.connect(bp).connect(lp).connect(g).connect(masterGain);
+      o.connect(bp).connect(lp).connect(g).connect(sfxBus);
       o.start(t);
       o.stop(t + 0.22);
     }
@@ -618,7 +629,7 @@ export function createAudio() {
     lp.frequency.exponentialRampToValueAtTime(900, t0 + 0.34);
     lp.frequency.exponentialRampToValueAtTime(2400, t0 + 0.52);
     lp.Q.value = 0.8;
-    lp.connect(masterGain);
+    lp.connect(sfxBus);
     const sweep = (o) => {
       o.frequency.setValueAtTime(95, t0);
       o.frequency.exponentialRampToValueAtTime(260, t0 + 0.17);
@@ -664,8 +675,8 @@ export function createAudio() {
       g2.gain.setValueAtTime(0.0001, t);
       g2.gain.exponentialRampToValueAtTime(0.05, t + 0.006);
       g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-      o.connect(g).connect(masterGain);
-      o2.connect(g2).connect(masterGain);
+      o.connect(g).connect(sfxBus);
+      o2.connect(g2).connect(sfxBus);
       o.start(t); o.stop(t + 0.28);
       o2.start(t); o2.stop(t + 0.14);
     });
@@ -709,9 +720,29 @@ export function createAudio() {
     g2.gain.value = 0.25;
     o.connect(lp);
     o2.connect(g2).connect(lp);
-    lp.connect(g).connect(masterGain);
+    lp.connect(g).connect(sfxBus);
     o.start(t0); o2.start(t0); vib.start(t0);
     o.stop(t0 + dur + 0.02); o2.stop(t0 + dur + 0.02); vib.stop(t0 + dur + 0.02);
+  }
+
+  // v63 bonus reward: cheerful party-horn fanfare (three rising toots + sparkle).
+  function synthPartyHorn(ac, t0) {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      const t = t0 + i * 0.13;
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = i === 3 ? 'triangle' : 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.94, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+      const dur = i === 3 ? 0.42 : 0.14;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(sfxBus || masterGain);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    });
   }
 
   function playHorn(style) {
@@ -728,6 +759,7 @@ export function createAudio() {
     else if (pick === 'rev') synthRaceRev(ac, t0);
     else if (pick === 'giggle') synthGiggleChime(ac, t0);
     else if (pick === 'yawn') synthSleepyYawn(ac, t0);
+    else if (pick === 'party') synthPartyHorn(ac, t0);
   }
 
   function playGasRev() {
@@ -793,7 +825,7 @@ export function createAudio() {
     ng.gain.setValueAtTime(0.001, now);
     ng.gain.linearRampToValueAtTime(0.42, now + 0.08);
     ng.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-    ns.connect(flt).connect(ng).connect(masterGain);
+    ns.connect(flt).connect(ng).connect(sfxBus);
     ns.start(now);
     ns.stop(now + 0.58);
     // Bright rising arcade power chord
@@ -805,7 +837,7 @@ export function createAudio() {
       g.gain.setValueAtTime(0.001, now + i * 0.055);
       g.gain.linearRampToValueAtTime(0.16, now + i * 0.055 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.24);
-      o.connect(g).connect(masterGain);
+      o.connect(g).connect(sfxBus);
       o.start(now + i * 0.055);
       o.stop(now + i * 0.055 + 0.26);
     });
@@ -829,7 +861,7 @@ export function createAudio() {
     ng.gain.setValueAtTime(0.001, now);
     ng.gain.linearRampToValueAtTime(0.55, now + 0.03);
     ng.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-    ns.connect(flt).connect(ng).connect(masterGain);
+    ns.connect(flt).connect(ng).connect(sfxBus);
     ns.start(now);
     ns.stop(now + 0.40);
     // Squelchy bubbly mud plops
@@ -842,7 +874,7 @@ export function createAudio() {
       o.frequency.exponentialRampToValueAtTime(f0 * 0.42, t0 + 0.14);
       g.gain.setValueAtTime(0.24, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
-      o.connect(g).connect(masterGain);
+      o.connect(g).connect(sfxBus);
       o.start(t0);
       o.stop(t0 + 0.17);
     });
@@ -862,7 +894,7 @@ export function createAudio() {
     g.gain.setValueAtTime(0.001, now);
     g.gain.linearRampToValueAtTime(0.22, now + 0.04);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-    o.connect(g).connect(masterGain);
+    o.connect(g).connect(sfxBus);
     o.start(now);
     o.stop(now + 0.44);
     // Sparkling rainbow arpeggio
@@ -874,7 +906,7 @@ export function createAudio() {
       s.frequency.setValueAtTime(freq, t0);
       sg.gain.setValueAtTime(0.16, t0);
       sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
-      s.connect(sg).connect(masterGain);
+      s.connect(sg).connect(sfxBus);
       s.start(t0);
       s.stop(t0 + 0.26);
     });
@@ -885,7 +917,7 @@ export function createAudio() {
   // Friendly spoken cue (tyre counting, red-light countdown) via speechSynthesis when available.
   // Never throws (headless Chrome, missing voices); returns true if speech was started.
   function speakKid(text, { rate = 0.95, pitch = 1.25 } = {}) {
-    if (muted) return false;
+    if (muted || !sfxEnabled) return false;
     try {
       const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
       if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return false;
@@ -929,6 +961,17 @@ export function createAudio() {
     playRainbowJump,
     setMuted,
     isMuted() { return muted; },
+    setSfxEnabled(on) {
+      sfxEnabled = Boolean(on);
+      if (ctx && sfxBus) sfxBus.gain.setTargetAtTime(sfxEnabled ? 1 : 0, ctx.currentTime, 0.04);
+      if (!sfxEnabled) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {} }
+    },
+    getSfxEnabled() { return sfxEnabled; },
+    setMusicEnabled(on) {
+      musicEnabled = Boolean(on);
+      if (ctx && musicBus) musicBus.gain.setTargetAtTime(musicEnabled ? 1 : 0, ctx.currentTime, 0.08);
+    },
+    getMusicEnabled() { return musicEnabled; },
     setVoiceEnabled() {},
     // Debug snapshot for live verification
     getEngineTuning() { return { ...engineTuning }; },

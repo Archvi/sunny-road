@@ -3,7 +3,7 @@
 // (KHR_mesh_quantization -> dequantizeGeometry, same as the other Wave 2 props).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { dequantizeGeometry } from './garageWave2.js?v=67';
+import { dequantizeGeometry } from './garageWave2.js?v=68';
 
 export const WEATHERS = ['sunny', 'rain', 'night', 'snow'];
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
@@ -40,7 +40,7 @@ export function createGarageWeather(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=67'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=68'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -65,6 +65,7 @@ export function createGarageWeather(ctx) {
     armR: null,
     lamps: null,
     beams: null,
+    beamsSuppressed: false,
     chains: [],
     snap: null, // active snap-in tween
     snapTarget: null,
@@ -283,7 +284,7 @@ export function createGarageWeather(ctx) {
     if (W.wipers) W.wipers.visible = w === 'rain';
     if (W.lamps) {
       W.lamps.visible = w === 'night';
-      if (W.beams) W.beams.visible = w === 'night';
+      if (W.beams) W.beams.visible = w === 'night' && !W.beamsSuppressed;
     }
     for (const c of W.chains) c.visible = w === 'snow';
   }
@@ -461,8 +462,17 @@ export function createGarageWeather(ctx) {
     }
   }
 
+  // v68: hide the night light cones while the 4. Fix hood is open over the engine bay.
+  function setBeamsSuppressed(v) {
+    v = !!v;
+    if (v === W.beamsSuppressed) return;
+    W.beamsSuppressed = v;
+    if (W.beams) W.beams.visible = W.weather === 'night' && !v;
+  }
+
   return {
     W,
+    setBeamsSuppressed,
     setWeather,
     restore,
     cancelMotion,

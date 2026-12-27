@@ -787,14 +787,24 @@ export function setFlatTyre(wheel, flatness, restAxleY, groundY = 0) {
         const i3 = i * 3;
         _flatV.set(base[i3], base[i3 + 1], base[i3 + 2]).applyMatrix4(part.m).applyQuaternion(_flatQ);
         const r = Math.hypot(_flatV.y, _flatV.z);
+        // v68: deflated rubber on the top and sides pulls inward radially so the tyre
+        // looks skinny around the (still perfectly round) rim. Fades out toward the bottom contact patch.
+        if (r > rimR) {
+          const low = _flatV.y < 0 ? Math.min(1, -_flatV.y / r) : 0;
+          const bottomW = low * low * (3 - 2 * low);
+          const radialShrink = f * 0.14 * (r - rimR) * (1 - bottomW);
+          const k = Math.max(rimR, r - radialShrink) / r;
+          _flatV.y *= k;
+          _flatV.z *= k;
+        }
         if (r > rimR && _flatV.y < 0 && _flatV.y < floorU) {
           const lower = Math.min(1, -_flatV.y / r);
           const w = lower * lower * (3 - 2 * lower);
           const compress = floorU - _flatV.y;
           const c = Math.min(1, compress / maxDrop) * w;
           _flatV.y = floorU;
-          _flatV.x *= 1 + 0.38 * c;
-          _flatV.z += Math.sign(_flatV.z) * 0.12 * R * c;
+          _flatV.x *= 1 + 0.61 * c; // v68: ~1.6x wider sidewall bulge
+          _flatV.z += Math.sign(_flatV.z) * 0.19 * R * c; // v68: ~1.6x wider fore/aft bulge
         }
         _flatV.applyQuaternion(invQ).applyMatrix4(part.inv);
         arr[i3] = _flatV.x; arr[i3 + 1] = _flatV.y; arr[i3 + 2] = _flatV.z;

@@ -90,7 +90,7 @@ export function createGarageWave2(ctx) {
 
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=67'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=68'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -709,10 +709,18 @@ export function createGarageWave2(ctx) {
   const texLoader = new THREE.TextureLoader();
   function loadStickerTextures() {
     return Promise.all(STICKER_IDS.map((id) => new Promise((resolve) => {
-      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=67'), (t) => {
+      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=68'), (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         stickers.textures[id] = t;
+        // v68: restored decals created before this PNG arrived get their texture now.
+        for (const s of stickers.placed) {
+          if (s.id === id && s.mesh && s.mesh.material) {
+            s.mesh.material.map = t;
+            s.mesh.material.needsUpdate = true;
+            s.mesh.visible = true;
+          }
+        }
         resolve(t);
       }, undefined, () => resolve(null));
     })));
@@ -731,6 +739,8 @@ export function createGarageWave2(ctx) {
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), mat);
     m.name = 'sticker_decal_' + id;
+    // v68: never flash a solid white untextured square while the PNG is still loading.
+    if (!stickers.textures[id]) m.visible = false;
     m.renderOrder = 4;
     return m;
   }

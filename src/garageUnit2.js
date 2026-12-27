@@ -6,6 +6,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const NUT_KEYS = ['circle', 'triangle', 'star'];
 const PART_KEYS = ['battery', 'spark', 'gear'];
 const PART_NAMES = { battery: 'Battery', spark: 'Spark Plug', gear: 'Gear' };
+// v68 Option A: loose parts hover this far above their seated Y until tightened.
+const LOOSE_LIFT = 0.07;
+const WRENCH_SVG = '<svg class="fix-wrench-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M44.5 6.5a15 15 0 0 0-13.8 20.8L9.6 48.4a5.6 5.6 0 0 0 7.9 7.9l21.1-21.1A15 15 0 0 0 57.5 19l-8.1 8.1-6.6-1.8-1.8-6.6z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" stroke-linejoin="round"/><circle cx="15.2" cy="50.7" r="2.6" fill="#16A34A"/></svg>';
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -43,7 +46,7 @@ export function createGarageUnit2(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl(`props/${name}.glb?v=67`), (gltf) => {
+      loader.load(artUrl(`props/${name}.glb?v=68`), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
@@ -115,9 +118,15 @@ export function createGarageUnit2(ctx) {
     fix.busy = false;
     tire.wrenchSpin = 0;
     fix.wrenchSpin = 0;
-    if (fix.wrench) fix.wrench.visible = false;
+    if (fix.wrench) { fix.wrench.visible = false; fix.wrench.rotation.set(0, 0, 0); }
+    // v68 tab-switch guard: settle a mid-swing / mid-snap tighten cleanly.
+    fix.swingKey = null;
+    fix.swingT = 0;
+    if (fix.snap) for (const k of Object.keys(fix.snap)) fix.snap[k] = 1;
     for (const f of fix.flying) scene.remove(f);
     fix.flying.clear();
+    // a part mid-flight back to the tray if it never landed
+    if (fix.placed) for (const k of PART_KEYS) { const tp = fix.trayParts[k]; if (tp && !fix.placed.has(k)) tp.visible = true; }
   }
 
   function wobble(el) {
@@ -505,6 +514,10 @@ export function createGarageUnit2(ctx) {
     phase: 'pick',     // 'pick' | 'tighten' | 'done'
     busy: false,
     installed: new Set(),
+    placed: new Set(),   // v68: parts dropped into sockets (loose until tightened)
+    snap: {},            // v68: key -> 0..1 flush-drop progress
+    swingKey: null,
+    swingT: 0,
     wrenchSpin: 0,
     flying: new Set(),
   };
@@ -525,7 +538,7 @@ export function createGarageUnit2(ctx) {
     tb.scale.setScalar(0.8);
     if (wrench) {
       fix.wrench = new THREE.Group();
-      wrench.scale.setScalar(0.42);
+      wrench.scale.setScalar(0.24); // v68: small enough that head + handle read clearly over one socket
       fix.wrench.add(wrench);
       fix.wrench.visible = false;
       playerRig.root.add(fix.wrench);
@@ -556,18 +569,36 @@ export function createGarageUnit2(ctx) {
     fix.ready = true;
   }
 
+  function seatYOf(k, built) {
+    if (built.userData.seatY == null) built.userData.seatY = playerRig.enginePartBaseY?.[k] ?? built.position.y;
+    return built.userData.seatY;
+  }
+  function restoreBuilt(k) {
+    const built = partOf(k);
+    if (!built) return;
+    if (built.userData.seatY != null) built.position.y = built.userData.seatY;
+    if (built.userData.seatRot) { built.rotation.x = built.userData.seatRot[0]; built.rotation.z = built.userData.seatRot[1]; }
+  }
+  function rememberRot(built) {
+    if (!built.userData.seatRot) built.userData.seatRot = [built.rotation.x, built.rotation.z];
+  }
+
   function resetFix() {
     fix.idx = 0;
     fix.phase = 'pick';
     fix.busy = false;
+    fix.swingKey = null;
+    fix.swingT = 0;
     fix.installed = new Set();
+    fix.placed = new Set();
+    fix.snap = {};
+    if (fix.wrench) { fix.wrench.visible = false; fix.wrench.rotation.set(0, 0, 0); }
     for (const k of PART_KEYS) {
       const tp = fix.trayParts[k];
       if (tp) { tp.visible = true; tp.scale.setScalar(1); }
       const sp = fix.slotParts[k];
       if (sp) { sp.visible = false; sp.position.set(0, 0, 0); }
-      const built = partOf(k);
-      if (built && built.userData.seatY != null) built.position.y = built.userData.seatY;
+      restoreBuilt(k);
     }
     syncFixUI();
   }
@@ -576,33 +607,37 @@ export function createGarageUnit2(ctx) {
   const fixSub = document.getElementById('fix-step-sub');
   const btnFixAction = document.getElementById('btn-fix-action');
   const fixPartRow = document.getElementById('fix-part-row');
+  const btnFixNext = document.getElementById('btn-fix-next');
 
   function activeFixKey() { return PART_KEYS[fix.idx] || null; }
+  // v68: first loose (placed but not yet tightened) part, in battery -> spark -> gear order.
+  function activeLooseKey() { return PART_KEYS.find((k) => fix.placed.has(k) && !fix.installed.has(k)) || null; }
 
   function syncFixUI() {
     if (!btnFixAction) return; // v59: prompt text removed (zero-text UI)
     const done = fix.phase === 'done';
-    if (fixPartRow) fixPartRow.style.display = done ? 'none' : 'flex';
-    btnFixAction.style.display = (fix.phase === 'tighten' || done) ? '' : 'none';
-    btnFixAction.className = 'fix-action-btn ' + (done ? 'done' : 'beat2');
+    const tighten = fix.phase === 'tighten';
+    // v68 Option A: once all 3 parts sit in their sockets, hide the finished picker cards.
+    if (fixPartRow) fixPartRow.style.display = (done || tighten) ? 'none' : 'flex';
+    btnFixAction.style.display = (tighten || done) ? '' : 'none';
+    btnFixAction.className = 'fix-action-btn ' + (done ? 'done fix-replay-btn' : 'beat2 fix-wrench-btn');
+    btnFixAction.setAttribute('aria-label', done ? 'Fix Again' : 'Tighten');
+    if (btnFixNext) btnFixNext.style.display = done ? '' : 'none';
     if (!fixTitle || !fixSub) {
-      if (fix.phase === 'tighten') btnFixAction.textContent = '🔧 Tighten!';
-      else if (fix.phase === 'done') btnFixAction.textContent = '🔁 Fix Again';
+      btnFixAction.innerHTML = done ? '<span class="fix-replay-icon" aria-hidden="true">🔁</span>' : WRENCH_SVG;
     } else if (fix.phase === 'pick') {
       const k = activeFixKey();
-      fixTitle.textContent = `Put in the ${PART_NAMES[k]}! (${fix.installed.size}/3)`;
+      fixTitle.textContent = 'Put in the ' + PART_NAMES[k] + '! (' + fix.placed.size + '/3)';
       fixSub.textContent = 'Tap the matching part in the Repair Box';
-    } else if (fix.phase === 'tighten') {
-      fixTitle.textContent = `Tighten the ${PART_NAMES[activeFixKey()]}!`;
-      fixSub.textContent = 'Tap Tighten! or the part';
-      btnFixAction.textContent = '🔧 Tighten!';
+    } else if (tighten) {
+      fixTitle.textContent = 'Tighten the ' + PART_NAMES[activeLooseKey()] + '!';
+      fixSub.textContent = 'Tap the wrench or the wobbly part';
     } else {
       fixTitle.textContent = '✨ Engine Purring Smoothly!';
       fixSub.textContent = 'Hood closed — ready to roll!';
-      btnFixAction.textContent = '🔁 Fix Again';
     }
     document.querySelectorAll('.fix-part-btn').forEach((btn) => {
-      btn.classList.toggle('used', fix.installed.has(btn.dataset.part));
+      btn.classList.toggle('used', fix.placed.has(btn.dataset.part));
       btn.classList.toggle('wanted', fix.phase === 'pick' && btn.dataset.part === activeFixKey());
     });
     const pill = document.getElementById('step-pill-fix');
@@ -611,10 +646,10 @@ export function createGarageUnit2(ctx) {
 
   function pickFixPart(key, btnEl) {
     if (!fix.ready || fix.phase !== 'pick' || fix.busy) return;
-    if (fix.installed.has(key)) return;
+    if (fix.placed.has(key)) return;
     const active = activeFixKey();
     if (key !== active) {
-      wobble(btnEl || document.querySelector(`.fix-part-btn[data-part="${key}"]`));
+      wobble(btnEl || document.querySelector('.fix-part-btn[data-part="' + key + '"]'));
       wobbleObj(fix.trayParts[key]);
       try { audio.playPopStamp(0.7); } catch {}
       return;
@@ -623,12 +658,10 @@ export function createGarageUnit2(ctx) {
     const src = fix.trayParts[key];
     const dst = fix.slotParts[key];
     const slot = slotOf(key);
-    // fly a temp clone from tray to slot in world space
     const fly = src.clone(true);
     scene.add(fly);
     fix.flying.add(fly);
     const flyScale0 = fly.scale.x;
-    // v59: toolbox pieces are bigger than the shaped pockets; shrink as they fly in
     const flyScaleEnd = flyScale0 * (key === 'spark' ? 0.8 : 0.45);
     src.getWorldPosition(tmpV);
     fly.position.copy(tmpV);
@@ -645,62 +678,87 @@ export function createGarageUnit2(ctx) {
     }, () => {
       scene.remove(fly);
       fix.flying.delete(fly);
-      // v59: seat Rig's built-in engine_part_* mesh, vertex-fitted to the shaped pocket
       const built = partOf(key);
       if (built) {
         built.visible = true;
-        const baseY = built.userData.seatY ?? built.position.y;
-        built.userData.seatY = baseY;
-        built.position.y = baseY + 0.12;
-        tween(0.22, (e) => { built.position.y = baseY + 0.12 * (1 - e); }, () => { built.position.y = baseY; });
+        rememberRot(built);
+        const baseY = seatYOf(key, built);
+        // v68: lands raised above the socket (loose) — it only drops flush when tightened.
+        built.position.y = baseY + LOOSE_LIFT + 0.06;
+        tween(0.25, (e) => { built.position.y = baseY + LOOSE_LIFT + 0.06 * (1 - e); });
       }
       if (dst) dst.visible = false;
-      fix.phase = 'tighten';
-      fix.busy = false;
+      fix.placed.add(key);
       const s = screenOf(slot);
       ctx.spawnBubbles(s.x, s.y, 8);
+      if (fix.placed.size >= 3) {
+        // v68 Option A: all 3 placed -> tactile tighten phase.
+        fix.phase = 'tighten';
+        fix.idx = 0;
+        try { audio.playFairyChime(); } catch {}
+      } else {
+        fix.idx = PART_KEYS.findIndex((k) => !fix.placed.has(k));
+      }
+      fix.busy = false;
       syncFixUI();
     }, easeInOut);
     syncFixUI();
   }
 
-  function tightenFix() {
+  // Place the wrench over a part, in playerRig-local space.
+  function wrenchOver(key, lift) {
+    const built = partOf(key) || slotOf(key);
+    if (!fix.wrench || !built) return;
+    built.getWorldPosition(tmpV);
+    playerRig.root.worldToLocal(tmpV);
+    // centre the wrench (model spans local x -2.21..0.26) over the part, handle trailing to the right
+    fix.wrench.position.set(tmpV.x + 0.23, tmpV.y + lift, tmpV.z + 0.02);
+  }
+
+  function tightenFix(wantKey) {
     if (!fix.ready || fix.busy) return;
     if (fix.phase === 'done') { resetFix(); return; }
     if (fix.phase !== 'tighten') return;
+    let key = wantKey && fix.placed.has(wantKey) && !fix.installed.has(wantKey) ? wantKey : activeLooseKey();
+    if (!key) return;
     fix.busy = true;
-    const key = activeFixKey();
-    const slot = slotOf(key);
-    if (fix.wrench && slot) {
-      slot.getWorldPosition(tmpV);
-      playerRig.root.worldToLocal(tmpV);
-      fix.wrench.position.set(tmpV.x + 0.55, tmpV.y + 0.55, tmpV.z - 0.05);
-      fix.wrench.rotation.set(-Math.PI / 2.6, 0, 0);
+    fix.swingKey = key;
+    fix.swingT = 0;
+    if (fix.wrench) {
       fix.wrench.visible = true;
+      wrenchOver(key, 0.1);
+      fix.wrench.rotation.set(-Math.PI / 2.6, 0, 0.55);
     }
-    fix.wrenchSpin = Math.PI * 4;
-    try { audio.playWrenchClick(2); } catch {}
+    try { (audio.playWrench || audio.playWrenchClick)(2); } catch {}
     later(() => {
-      try { audio.playFairyChime(); } catch {}
-      const s = screenOf(slot);
-      ctx.spawnSplatter(s.x, s.y, 0xFFD93D, 10);
+      // ratchet arc finished: snap the part flush into its socket
+      fix.swingKey = null;
       fix.installed.add(key);
-      if (fix.wrench) fix.wrench.visible = false;
-      if (fix.installed.size >= 3) {
-        fix.phase = 'done';
-        fix.busy = false;
-        celebrate();
-        try { audio.playLapChime(); audio.playGasRev(); } catch {}
-        ctx.hopCar(0.4);
-        ctx.markFixDone();
-        ctx.kidSay('Engine purring! Great job!');
-      } else {
-        fix.idx += 1;
-        fix.phase = 'pick';
-        fix.busy = false;
-      }
-      syncFixUI();
-    }, 650);
+      fix.snap[key] = 0;
+      const slot = slotOf(key);
+      const s = screenOf(slot);
+      ctx.spawnSplatter(s.x, s.y, 0xFFD93D, 12);
+      ctx.spawnBubbles(s.x, s.y, 8);
+      try { audio.playPopStamp(1.3); } catch {}
+      tween(0.22, (e) => { fix.snap[key] = e; }, () => {
+        fix.snap[key] = 1;
+        restoreBuilt(key);
+        if (fix.installed.size >= 3) finishFix();
+        else { fix.busy = false; syncFixUI(); }
+      }, bounceOut);
+    }, 350);
+    syncFixUI();
+  }
+
+  function finishFix() {
+    fix.phase = 'done';
+    fix.busy = false;
+    if (fix.wrench) fix.wrench.visible = false;
+    celebrate();
+    try { audio.playStarChime(3); audio.playGasRev(); } catch {}
+    ctx.hopCar(0.4);
+    ctx.markFixDone(); // awards 1 Star Jar star
+    ctx.kidSay('Engine purring! Great job!');
     syncFixUI();
   }
 
@@ -711,7 +769,22 @@ export function createGarageUnit2(ctx) {
   function fixTap(clientX, clientY) {
     if (!fix.ready) return;
     if (fix.phase === 'done') return;
-    if (fix.phase === 'tighten') { tightenFix(); return; }
+    if (fix.phase === 'tighten') {
+      // v68: only a direct tap on a wobbling loose 3D part tightens it (plus the big wrench button).
+      if (fix.busy) return;
+      const owners = new Map();
+      for (const k of PART_KEYS) {
+        if (!fix.placed.has(k) || fix.installed.has(k)) continue;
+        const b = partOf(k);
+        if (b && b.visible) owners.set(b, k);
+        const sl = slotOf(k);
+        if (sl) owners.set(sl, k);
+      }
+      const hit = pickObjects(clientX, clientY, [...owners.keys()]);
+      const owner = hit ? ownerOf(hit, owners) : null;
+      if (owner) tightenFix(owners.get(owner));
+      return;
+    }
     const owners = new Map();
     for (const k of PART_KEYS) if (fix.trayParts[k] && fix.trayParts[k].visible) owners.set(fix.trayParts[k], k);
     const hit = pickObjects(clientX, clientY, [...owners.keys()]);
@@ -729,20 +802,49 @@ export function createGarageUnit2(ctx) {
       for (const k of PART_KEYS) {
         if (fix.slotParts[k]) fix.slotParts[k].visible = false;
         if (parts[k]) parts[k].visible = true;
+        restoreBuilt(k);
       }
       if (fix.wrench) fix.wrench.visible = false;
       return;
     }
     if (!fix.ready) return;
-    // During the repair the bay starts empty; original parts come back once the hood closes.
     const repairing = fix.phase !== 'done';
+    const looseActive = fix.phase === 'tighten' ? activeLooseKey() : null;
+    if (fix.swingKey) fix.swingT += dt;
     for (const k of PART_KEYS) {
-      const seated = fix.installed.has(k) || (fix.phase === 'tighten' && k === activeFixKey());
-      if (parts[k]) parts[k].visible = !repairing || seated;
+      const placed = fix.placed.has(k);
+      const tightened = fix.installed.has(k);
+      if (parts[k]) parts[k].visible = !repairing || placed;
       if (fix.slotParts[k]) fix.slotParts[k].visible = false;
+      const built = parts[k];
+      if (built && repairing && placed) {
+        rememberRot(built);
+        const baseY = seatYOf(k, built);
+        const [rx, rz] = built.userData.seatRot;
+        if (!tightened) {
+          // loose: raised + gentle bob + playful tilt
+          const wob = fix.phase === 'tighten';
+          const ph = PART_KEYS.indexOf(k) * 1.7;
+          built.position.y = baseY + LOOSE_LIFT + (wob ? Math.sin(time * 4.2 + ph) * 0.012 : 0);
+          built.rotation.z = rz + (wob ? Math.sin(time * 5.1 + ph) * 0.09 : 0);
+          built.rotation.x = rx + (wob ? Math.cos(time * 3.7 + ph) * 0.05 : 0);
+          if (fix.swingKey === k) {
+            // ratchet shake while the wrench turns
+            built.rotation.z = rz + Math.sin(fix.swingT * 40) * 0.05;
+          }
+        } else {
+          const p = Math.min(1, fix.snap[k] ?? 1);
+          built.position.y = baseY + LOOSE_LIFT * (1 - p);
+          built.rotation.z = rz;
+          built.rotation.x = rx;
+        }
+      } else if (built && !repairing) {
+        restoreBuilt(k);
+      }
       const ring = fix.rings[k];
       const slot = slots[k];
-      const isActive = repairing && k === activeFixKey();
+      const isActive = repairing && (fix.phase === 'tighten' ? k === looseActive : k === activeFixKey());
+      const justLocked = repairing && tightened;
       if (slot) {
         slot.traverse((o) => {
           if (o.isMesh && o.material && 'emissive' in o.material && o !== ring) {
@@ -752,10 +854,16 @@ export function createGarageUnit2(ctx) {
         });
       }
       if (ring && ring.material && 'emissive' in ring.material) {
-        ring.material.emissive.setHex(isActive ? 0x7CFFB2 : (fix.installed.has(k) || !repairing ? 0x34C759 : 0x2AAE9C));
-        ring.material.emissiveIntensity = isActive ? 1.4 + 1.2 * Math.abs(Math.sin(time * 7)) : 0.35;
-        const p = isActive ? 1 + Math.sin(time * 7) * 0.1 : 1;
-        ring.scale.setScalar(p);
+        if (justLocked) {
+          ring.material.emissive.setHex(0x34C759);
+          ring.material.emissiveIntensity = 0.9;
+          ring.scale.setScalar(1);
+        } else {
+          ring.material.emissive.setHex(isActive ? (fix.phase === 'tighten' ? 0xFFB020 : 0x7CFFB2) : (fix.installed.has(k) || !repairing ? 0x34C759 : 0x2AAE9C));
+          ring.material.emissiveIntensity = isActive ? 1.4 + 1.2 * Math.abs(Math.sin(time * 7)) : 0.35;
+          const p = isActive ? 1 + Math.sin(time * 7) * 0.12 : 1;
+          ring.scale.setScalar(p);
+        }
       }
       const tp = fix.trayParts[k];
       if (tp && tp.visible) {
@@ -763,10 +871,22 @@ export function createGarageUnit2(ctx) {
         setGlow(tp, 0xFFF176, want ? 0.25 + 0.25 * Math.abs(Math.sin(time * 6)) : 0);
       }
     }
-    if (fix.wrench && fix.wrench.visible && fix.wrenchSpin > 0) {
-      const step = Math.min(fix.wrenchSpin, dt * 22);
-      fix.wrench.children[0].rotation.z -= step;
-      fix.wrenchSpin -= step;
+    // v68: hovering wrench above the active loose part
+    if (fix.wrench) {
+      if (fix.swingKey) {
+        wrenchOver(fix.swingKey, 0.09);
+        const t = Math.min(1, fix.swingT / 0.35);
+        // crisp ratchet arc: swing down ~70deg, small rebound
+        const arc = t < 0.75 ? easeOut(t / 0.75) : 1 - 0.18 * Math.sin(((t - 0.75) / 0.25) * Math.PI);
+        fix.wrench.rotation.set(-Math.PI / 2.6, 0, 0.55 - 1.25 * arc);
+        fix.wrench.visible = true;
+      } else if (fix.phase === 'tighten' && looseActive) {
+        wrenchOver(looseActive, 0.2 + Math.sin(time * 3.4) * 0.025);
+        fix.wrench.rotation.set(-Math.PI / 2.6, 0, 0.45 + Math.sin(time * 3.4) * 0.12);
+        fix.wrench.visible = true;
+      } else {
+        fix.wrench.visible = false;
+      }
     }
   }
 
@@ -792,7 +912,7 @@ export function createGarageUnit2(ctx) {
     fixDone: () => fix.phase === 'done',
     state: () => ({
       tireReady: tire.ready, tireBeat: tire.beat, popped: [...tire.popped], matched: [...tire.matched], tireBusy: tire.busy,
-      fixReady: fix.ready, fixPhase: fix.phase, fixIdx: fix.idx, installed: [...fix.installed], fixBusy: fix.busy,
+      fixReady: fix.ready, fixPhase: fix.phase, fixIdx: fix.idx, installed: [...fix.installed], placed: [...fix.placed], swingKey: fix.swingKey, wrenchVisible: !!(fix.wrench && fix.wrench.visible), fixBusy: fix.busy,
       rings: Object.fromEntries(PART_KEYS.map((k) => [k, fix.rings[k] ? (fix.rings[k].name || 'mesh') : null])),
     }),
   };

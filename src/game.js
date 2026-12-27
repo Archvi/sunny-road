@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=67';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=68';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,15 +15,15 @@ import {
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=67';
-import { createGarageUnit2 } from './garageUnit2.js?v=67';
-import { createGaragePaint } from './garagePaint.js?v=67';
-import { createGarageWave2 } from './garageWave2.js?v=67';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=67';
-import { createGarageWave3 } from './garageWave3.js?v=67';
+} from './carBuilder.js?v=68';
+import { createGarageUnit2 } from './garageUnit2.js?v=68';
+import { createGaragePaint } from './garagePaint.js?v=68';
+import { createGarageWave2 } from './garageWave2.js?v=68';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=68';
+import { createGarageWave3 } from './garageWave3.js?v=68';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=67';
-import { createAudio } from './audio.js?v=67';
+import { buildWorld, THEMES } from './worldBuilder.js?v=68';
+import { createAudio } from './audio.js?v=68';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -75,7 +75,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=67'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=68'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -2520,6 +2520,12 @@ function animate(now) {
   garagePaint.update(dt);
   wave2.update(dt, sim.time);
   weatherFx.update(dt);
+  // v68: while 4. Fix has the hood open, hide hood stickers and night light cones so they never cover the engine sockets.
+  {
+    const fixBayOpen = garageOpen && activeGarageTab === 'fix' && !garageU2.fixDone();
+    if (wave2.stickers && wave2.stickers.group) wave2.stickers.group.visible = !fixBayOpen;
+    weatherFx.setBeamsSuppressed(fixBayOpen);
+  }
   wave3.update(dt, sim.time);
   if (!isSpinningCar && Math.abs(garageOrbitVel) > 0.0005) {
     garageOrbitOffset += garageOrbitVel;

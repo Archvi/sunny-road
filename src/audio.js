@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=67',
-  engineHigh: 'engine_loop.mp3?v=67',
+  engineLow:  'engine_idle.mp3?v=68',
+  engineHigh: 'engine_loop.mp3?v=68',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=67',
+  brake:   'brake.mp3?v=68',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -948,6 +948,7 @@ export function createAudio() {
     playBrakeSound,
     playPaintStroke,
     playWrenchClick,
+    playWrench: playWrenchClick, // v68 alias used by the 4. Fix ratchet tighten
     playPopStamp,
     playBubblePop,
     playFairyChime,

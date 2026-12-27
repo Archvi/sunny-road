@@ -90,7 +90,7 @@ export function createGarageWave2(ctx) {
 
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=69'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=70'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -156,6 +156,7 @@ export function createGarageWave2(ctx) {
     doorOpen: false,
     doorTween: null,
     celebrated: false,
+    pullBack: false,
   };
   fuel.root.name = 'wave2_fuel_station';
   fuel.root.visible = false;
@@ -232,6 +233,8 @@ export function createGarageWave2(ctx) {
     fuel.lid = port.getObjectByName('fuel_door_lid');
     fuel.tether = port.getObjectByName('tethered_cap');
     for (const k of FUEL_KEYS) fuel.badges[k] = port.getObjectByName('badge_' + k);
+    fuel.badgeBase = {};
+    for (const k of FUEL_KEYS) if (fuel.badges[k]) fuel.badgeBase[k] = fuel.badges[k].scale.x || 1;
     setDoorShut();
     showBadge(fuel.target);
     // tab=fuel deep link can enter before the props finish loading
@@ -363,6 +366,18 @@ export function createGarageWave2(ctx) {
   function showBadge(k) {
     for (const key of FUEL_KEYS) if (fuel.badges[key]) fuel.badges[key].visible = key === k;
   }
+
+  // v70: landscape door stays framed; enlarge the inside-door badge so the symbol reads.
+  function scaleFuelBadges() {
+    const land = window.innerHeight <= 460;
+    const mul = land ? 1.7 : 1;
+    for (const k of FUEL_KEYS) {
+      const badge = fuel.badges[k];
+      if (!badge) continue;
+      const base = fuel.badgeBase && fuel.badgeBase[k] ? fuel.badgeBase[k] : 1;
+      badge.scale.setScalar(base * mul);
+    }
+  }
   function cancelDoorTween() {
     if (fuel.doorTween) {
       const i = tweens.indexOf(fuel.doorTween);
@@ -442,6 +457,7 @@ export function createGarageWave2(ctx) {
 
   function enterFuel() {
     fuel.active = true;
+    fuel.pullBack = false;
     fuel.root.visible = fuel.ready;
     if (fuel.port) fuel.port.visible = true;
     placeFuelStation();
@@ -454,6 +470,7 @@ export function createGarageWave2(ctx) {
   }
   function leaveFuel() {
     fuel.active = false;
+    fuel.pullBack = false;
     fuel.root.visible = false;
     if (fuel.port) fuel.port.visible = false;
     fuel.holding = false;
@@ -565,7 +582,12 @@ export function createGarageWave2(ctx) {
         fuel.beat = 'closing';
         syncFuelUI();
         // v66: snap the fuel door shut with a clack, then celebrate
-        snapFuelDoorShut(() => { if (fuel.active) celebrateFuel(); else fuel.beat = 'full'; });
+        snapFuelDoorShut(() => {
+          if (!fuel.active) { fuel.beat = 'full'; return; }
+          // v70: ease back to the normal garage view, then celebrate
+          fuel.pullBack = true;
+          fuel.celebrateAfterPull = true;
+        });
       }, easeInOut, 'fuel');
     }, 650);
   }
@@ -675,19 +697,19 @@ export function createGarageWave2(ctx) {
 
   // Camera framing for the fuel station: rear-left quarter, sees port + pump + nozzles.
   function fuelCamera(desiredCam, desiredLook, { w, h, isLandMobile }) {
+    scaleFuelBadges();
     playerRig.root.updateMatrixWorld(true);
     const port = fuel.port ? portWorld(new THREE.Vector3()) : carLocalToWorld(-0.95, 0.9, 1.385);
-    const pump = fuel.pump ? fuel.pump.getWorldPosition(new THREE.Vector3()) : carLocalToWorld(...FUEL_PUMP_AT);
     const portrait = w <= 680 && !isLandMobile;
-    const center = port.clone().lerp(pump, portrait ? 0.46 : 0.36);
-    center.y = 0.85;
-    // v66: look from the rear-left quarter so the swung-open door faces the camera
-    const dir = new THREE.Vector3(-0.55, 0, 0.835).transformDirection(playerRig.root.matrixWorld).normalize();
-    const dist = isLandMobile ? 5.0 : (portrait ? 7.4 : 6.2);
+    // v70: close on the open fuel door so its badge reads, while the docked nozzle and rear fender stay in frame.
+    const center = port.clone();
+    center.y = 0.92;
+    const dir = new THREE.Vector3(-0.72, 0, 0.69).transformDirection(playerRig.root.matrixWorld).normalize();
+    const dist = isLandMobile ? 1.55 : (portrait ? 3.15 : 2.8);
     desiredCam.copy(center).addScaledVector(dir, dist);
-    desiredCam.y = isLandMobile ? 2.3 : 2.6;
+    desiredCam.y = isLandMobile ? 1.55 : 1.7;
     desiredLook.copy(center);
-    desiredLook.y = isLandMobile ? 0.85 : 0.8;
+    desiredLook.y = 0.9;
   }
 
   // ======================================================================
@@ -709,7 +731,7 @@ export function createGarageWave2(ctx) {
   const texLoader = new THREE.TextureLoader();
   function loadStickerTextures() {
     return Promise.all(STICKER_IDS.map((id) => new Promise((resolve) => {
-      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=69'), (t) => {
+      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=70'), (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         stickers.textures[id] = t;
@@ -997,6 +1019,7 @@ export function createGarageWave2(ctx) {
     clearStickers,
     restoreStickers,
     fuelCamera,
+    celebrateFuel,
     update(dt, time) {
       stepTweens(dt);
       updateFuel(dt, time);

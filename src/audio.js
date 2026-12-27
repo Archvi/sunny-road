@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=69',
-  engineHigh: 'engine_loop.mp3?v=69',
+  engineLow:  'engine_idle.mp3?v=70',
+  engineHigh: 'engine_loop.mp3?v=70',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=69',
+  brake:   'brake.mp3?v=70',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -84,7 +84,24 @@ export function createAudio() {
   let revBoostUntil = 0;
   let wasAirborne = false;
 
+  let pausedForBackground = false;
+
+  function pauseForBackground() {
+    pausedForBackground = true;
+    if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    try {
+      const synth = window.speechSynthesis;
+      if (synth && (synth.speaking || synth.pending)) synth.pause();
+    } catch {}
+  }
+
   function resumeAudio() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const wasBackground = pausedForBackground;
+    pausedForBackground = false;
+    if (wasBackground) {
+      try { window.speechSynthesis && window.speechSynthesis.resume(); } catch {}
+    }
     if (!ctx || muted) return;
     if (ctx.state !== 'running' && ctx.state !== 'closed') {
       ctx.resume().catch(() => {});
@@ -95,8 +112,10 @@ export function createAudio() {
     if (resumeHooksInstalled || typeof document === 'undefined' || typeof window === 'undefined') return;
     resumeHooksInstalled = true;
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') resumeAudio();
+      if (document.visibilityState === 'hidden') pauseForBackground();
+      else resumeAudio();
     });
+    window.addEventListener('pagehide', pauseForBackground);
     window.addEventListener('pageshow', resumeAudio);
     window.addEventListener('focus', resumeAudio);
     // iOS Safari may refuse resume() outside a user gesture after backgrounding
@@ -126,7 +145,8 @@ export function createAudio() {
     }
     if (!ctx.onstatechange) {
       ctx.onstatechange = () => {
-        if (document.visibilityState === 'visible') resumeAudio();
+        if (document.visibilityState === 'visible' && !pausedForBackground) resumeAudio();
+        if (document.visibilityState === 'hidden' && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
       };
     }
     installResumeHooks();
@@ -1012,7 +1032,7 @@ export function createAudio() {
         state: ctx?.state || 'none',
         engineLoaded: buffers.has('engine'),
         engineGain: engineGain ? Number(engineGain.gain.value.toFixed(3)) : 0,
-        engineOscGain: engineOscGain ? Number(engineOscGain.gain.value.toFixed(3)) : 0,
+        engineOscGain: typeof engineOscGain !== 'undefined' && engineOscGain ? Number(engineOscGain.gain.value.toFixed(3)) : 0,
         tireRollGain: tireRollGain ? Number(tireRollGain.gain.value.toFixed(3)) : 0,
         tireOffroadGain: tireOffroadGain ? Number(tireOffroadGain.gain.value.toFixed(3)) : 0,
         tireScuffGain: tireScuffGain ? Number(tireScuffGain.gain.value.toFixed(3)) : 0,

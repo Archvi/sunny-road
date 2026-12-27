@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=69';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=70';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,15 +15,15 @@ import {
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=69';
-import { createGarageUnit2 } from './garageUnit2.js?v=69';
-import { createGaragePaint } from './garagePaint.js?v=69';
-import { createGarageWave2 } from './garageWave2.js?v=69';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=69';
-import { createGarageWave3 } from './garageWave3.js?v=69';
+} from './carBuilder.js?v=70';
+import { createGarageUnit2 } from './garageUnit2.js?v=70';
+import { createGaragePaint } from './garagePaint.js?v=70';
+import { createGarageWave2 } from './garageWave2.js?v=70';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=70';
+import { createGarageWave3 } from './garageWave3.js?v=70';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=69';
-import { createAudio } from './audio.js?v=69';
+import { buildWorld, THEMES } from './worldBuilder.js?v=70';
+import { createAudio } from './audio.js?v=70';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -75,7 +75,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=69'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=70'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -341,6 +341,9 @@ let washCamSide = 0;            // side the camera frames (lags washSide during 
 let washAdvanceAt = 0;          // when the hold ends and the glide to the next side starts
 let washPendingSide = -1;
 let garageGlideT = -1;          // >= 0 while a timed 1.2s glide plays
+let fuelCamSeen = false;
+let fuelPullSeen = false;
+let fuelPullArc = false;
 let washSpinT = -1;             // >= 0 while the celebratory 360° sparkle spin plays
 const WASH_SPIN_DUR = 2.6;
 
@@ -2520,11 +2523,16 @@ function animate(now) {
   garagePaint.update(dt);
   wave2.update(dt, sim.time);
   weatherFx.update(dt);
-  // v68: while 4. Fix has the hood open, hide hood stickers and night light cones so they never cover the engine sockets.
+  // v68: while 4. Fix has the hood open, hide night light cones so they never cover the engine sockets.
+  // v70: every Checkup station hides stickers (stamp decals + the hood shape decal) and snow chains.
+  // Style and driving show them again exactly as equipped.
   {
     const fixBayOpen = garageOpen && activeGarageTab === 'fix' && !garageU2.fixDone();
-    if (wave2.stickers && wave2.stickers.group) wave2.stickers.group.visible = !fixBayOpen;
+    const checkupHide = garageOpen && activeGarageMode === 'checkup';
+    if (wave2.stickers && wave2.stickers.group) wave2.stickers.group.visible = !checkupHide;
+    if (playerRig.hoodDecal) playerRig.hoodDecal.visible = !checkupHide;
     weatherFx.setBeamsSuppressed(fixBayOpen);
+    weatherFx.setChainsSuppressed(checkupHide);
   }
   wave3.update(dt, sim.time);
   if (!isSpinningCar && Math.abs(garageOrbitVel) > 0.0005) {
@@ -2833,6 +2841,16 @@ function animate(now) {
     const fixLandShift = isLandMobile && activeGarageTab === 'fix' && !garageU2.fixDone() ? 0.30 : 0;
     camera.setViewOffset(w, h, 0, coveredH * ((isLandMobile ? 0.46 : 0.44) - fixLandShift), w, h);
     playerRig.root.updateMatrixWorld(true);
+    // v70: 1.2s glide into the fuel-door close-up, and back out after the door shuts
+    {
+      const onFuel = activeGarageTab === 'fuel';
+      const pulled = !!(wave2.fuel && wave2.fuel.pullBack);
+      if (onFuel && !fuelCamSeen) beginGarageGlide();
+      if (onFuel && pulled && !fuelPullSeen) { beginGarageGlide(); fuelPullArc = true; }
+      fuelCamSeen = onFuel;
+      fuelPullSeen = onFuel && pulled;
+      if (!onFuel || !pulled) fuelPullArc = false;
+    }
     const rx = Math.cos(sim.player.heading);
     const rz = -Math.sin(sim.player.heading);
 
@@ -2904,7 +2922,7 @@ function animate(now) {
       const camDist = isLandMobile ? 4.3 : 4.8;
       desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, 2.05, sim.player.z - Math.cos(orbit) * camDist);
       desiredLook.set(sim.player.x, 1.18, sim.player.z);
-    } else if (activeGarageTab === 'fuel') {
+    } else if (activeGarageTab === 'fuel' && !(wave2.fuel && wave2.fuel.pullBack)) {
       wave2.fuelCamera(desiredCam, desiredLook, { w, h, isLandMobile });
     } else if (activeGarageTab === 'cargo') {
       wave3.cargoCamera(desiredCam, desiredLook, { w, h, isLandMobile });
@@ -2963,9 +2981,42 @@ function animate(now) {
       garageGlideT += dt;
       const t = Math.min(1, garageGlideT / GLIDE_DUR);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      camPos.lerpVectors(garageGlideFromPos, desiredCam, e);
+      if (fuelPullArc) {
+        // v70: swing around the outside of the car so the pull-back never crosses the cabin
+        const cx = sim.player.x, cz = sim.player.z;
+        const sx = garageGlideFromPos.x - cx, sz = garageGlideFromPos.z - cz;
+        const ex = desiredCam.x - cx, ez = desiredCam.z - cz;
+        const sr = Math.hypot(sx, sz), er = Math.hypot(ex, ez);
+        const sa = Math.atan2(sx, sz);
+        let da = Math.atan2(ex, ez) - sa;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        const pump = scene.getObjectByName('prop_fuel_pump');
+        if (pump) {
+          const pv = pump.getWorldPosition(new THREE.Vector3());
+          const other = da > 0 ? da - Math.PI * 2 : da + Math.PI * 2;
+          const clear = (delta) => {
+            const midA = sa + delta * 0.5;
+            const midR = (sr + er) * 0.5;
+            return Math.hypot(cx + Math.sin(midA) * midR - pv.x, cz + Math.cos(midA) * midR - pv.z);
+          };
+          if (clear(other) > clear(da)) da = other;
+        }
+        const a = sa + da * e;
+        const r = sr + (er - sr) * e;
+        camPos.set(cx + Math.sin(a) * r, garageGlideFromPos.y + (desiredCam.y - garageGlideFromPos.y) * e, cz + Math.cos(a) * r);
+      } else {
+        camPos.lerpVectors(garageGlideFromPos, desiredCam, e);
+      }
       camLook.lerpVectors(garageGlideFromLook, desiredLook, e);
-      if (t >= 1) garageGlideT = -1;
+      if (t >= 1) {
+        garageGlideT = -1;
+        if (fuelPullArc && wave2.fuel && wave2.fuel.celebrateAfterPull && wave2.celebrateFuel) {
+          wave2.fuel.celebrateAfterPull = false;
+          wave2.celebrateFuel();
+        }
+        fuelPullArc = false;
+      }
     } else {
       const k = 1 - Math.exp(-6.5 * dt);
       camPos.lerp(desiredCam, k);
@@ -3069,3 +3120,44 @@ window.__v63QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: ga
 window.__v62QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid, savedWeather: readSavedBuild().weather || null, driving: !garageOpen, cam: camera.position.toArray().map((v) => +v.toFixed(2)), ...weatherFx.state() });
 window.__v61QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid, savedStickers: (readSavedBuild().stickers || []).length, orbit: +garageOrbitOffset.toFixed(3), ...wave2.state() });
 window.__v60QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, horn: equippedHorn, audioHorn: audio.getHornStyle(), hornFxT: +hornFx.t.toFixed(2), wink: playerRig.hornHeadlights ? +playerRig.hornHeadlights.level.toFixed(2) : null, glows: (playerRig.hornHeadlights?.glows || []).map((m) => m.name + '@' + m.position.toArray().map((v) => +v.toFixed(2)).join('/')), rootY: +playerRig.root.position.y.toFixed(3), rootRoll: +playerRig.root.rotation.z.toFixed(3), hoodLid: !!playerRig.hoodLid, saved: readSavedBuild().horn || null, driving: !garageOpen });
+
+window.__v70QA = () => {
+  const names = [];
+  playerRig.root.traverse((o) => { if (/fuel|badge|hood_decal|sticker|snow_chain/i.test(o.name || '')) names.push(o.name + ':' + (o.visible ? 1 : 0)); });
+  const boxOf = (obj) => {
+    if (!obj) return null;
+    obj.updateMatrixWorld(true);
+    const pts = [];
+    obj.traverse((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox;
+      if (!bb) return;
+      for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+        const v = m.localToWorld(new (m.position.constructor)(x, y, z));
+        v.project(camera);
+        pts.push([(v.x + 1) * 0.5 * window.innerWidth, (1 - v.y) * 0.5 * window.innerHeight]);
+      }
+    });
+    if (!pts.length) return null;
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    return { w: +(Math.max(...xs) - Math.min(...xs)).toFixed(1), h: +(Math.max(...ys) - Math.min(...ys)).toFixed(1), x0: +Math.min(...xs).toFixed(1), x1: +Math.max(...xs).toFixed(1) };
+  };
+  const lid = playerRig.root.getObjectByName('fuel_door_lid');
+  const port = playerRig.root.getObjectByName('fuel_port');
+  const hood = playerRig.hoodDecal;
+  return {
+    tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, hoodLid: !!playerRig.hoodLid,
+    hoodDecalVisible: hood ? hood.visible : null,
+    stickersVisible: wave2.stickers && wave2.stickers.group ? wave2.stickers.group.visible : null,
+    chains: weatherFx.state().chains,
+    pullBack: !!(wave2.fuel && wave2.fuel.pullBack),
+    fuelBeat: wave2.fuel ? wave2.fuel.beat : null,
+    doorOpen: wave2.fuel ? wave2.fuel.doorOpen : null,
+    cam: camera.position.toArray().map(v => +v.toFixed(2)),
+    lidBox: boxOf(lid), portBox: boxOf(port),
+    names,
+    audioState: (() => { try { return window.__audioDebug(); } catch (e) { return 'err'; } })(),
+    muted: audio.isMuted ? audio.isMuted() : null,
+  };
+};

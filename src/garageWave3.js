@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { dequantizeGeometry } from './garageWave2.js?v=69';
+import { dequantizeGeometry } from './garageWave2.js?v=70';
 
 // === v63 Wave 3A: Garage Star Jar, Mystery Crate & 3-Second Parent Gate ===
 // Zero new nav tabs. The star jar floats in the Garage; every finished Checkup station
@@ -544,7 +544,7 @@ export function createGarageWave3(ctx) {
   let bonusStar = null;
   function ensureBonusStar() {
     if (bonusStar) return bonusStar;
-    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=69'));
+    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=70'));
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xFFF1A8, transparent: true, alphaTest: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide });
     bonusStar = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), mat);
@@ -720,7 +720,7 @@ export function createGarageWave3(ctx) {
   const w3loader = new GLTFLoader();
   function loadProp3(name) {
     return new Promise((resolve) => {
-      w3loader.load(artUrl('props/' + name + '.glb?v=69'), (gltf) => {
+      w3loader.load(artUrl('props/' + name + '.glb?v=70'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -933,7 +933,7 @@ export function createGarageWave3(ctx) {
     .cargo-piece-btn.cargo-gift { background: linear-gradient(180deg, #B8F3E0 0%, #7FE0C3 55%, #FFB3DA 100%); border-radius: 20px; }
     .cargo-piece-btn.cargo-cone { background: linear-gradient(180deg, #FFD08A 0%, #FFA23A 55%, #FF8A1F 100%); border-radius: 30px; }
     .cargo-piece-btn:active { transform: scale(0.92) translateY(3px); }
-    .cargo-piece-btn.placed { opacity: 0.28; transform: scale(0.86); pointer-events: none; filter: grayscale(0.4); }
+    .cargo-piece-btn.placed { box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 0 0 5px rgba(255,255,255,0.95); }
     .cargo-piece-btn.next-hint:not(.placed) { animation: cargoHint 1.2s infinite ease-in-out; }
     @keyframes cargoHint { 0%, 100% { box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 0 0 0 rgba(255,217,61,0.0); } 50% { box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 0 0 7px rgba(255,217,61,0.75); } }
     .cargo-again-btn {
@@ -968,10 +968,11 @@ export function createGarageWave3(ctx) {
   }
 
   function syncCargoUI() {
+    // v70: buttons stay big and tappable, including a loaded item (tap again to take it off)
     pieceBtns.forEach((b) => b.classList.toggle('placed', cargo.loaded.has(b.dataset.cargo)));
+    pickRow.style.display = 'flex';
+    doneRow.style.display = 'none';
     const all = cargo.loaded.size === 3;
-    pickRow.style.display = all ? 'none' : 'flex';
-    doneRow.style.display = all ? 'flex' : 'none';
     const pill = document.getElementById('step-pill-cargo');
     if (pill) pill.classList.toggle('done', all);
     // gentle hint on the next unplaced piece (left to right)
@@ -1133,9 +1134,44 @@ export function createGarageWave3(ctx) {
     try { audio.playPopStamp(0.9); } catch {}
   }
 
+  function clearCargoRack() {
+    cargo.queue.length = 0;
+    cargo.fly = null;
+    for (const c of CARGO_PIECES) {
+      const piece = cargo.pieces[c.id];
+      if (piece && piece.parent) piece.parent.remove(piece);
+      if (piece) piece.visible = false;
+    }
+    cargo.loaded.clear();
+    cargo.awarded = false;
+    cargo.bounce = {};
+    saveCargo();
+  }
+
+  function unloadOneCargo(id) {
+    if (!cargo.ready || !cargo.active || !cargo.loaded.has(id)) return false;
+    if (cargo.fly && cargo.fly.id === id) {
+      cargo.fly = null;
+    }
+    cargo.queue = cargo.queue.filter((q) => q !== id);
+    cargo.loaded.delete(id);
+    const piece = cargo.pieces[id];
+    if (piece && piece.parent) piece.parent.remove(piece);
+    if (piece) { piece.visible = false; piece.scale.setScalar(1); }
+    delete cargo.bounce[id];
+    cargo.awarded = false;
+    saveCargo();
+    syncCargoUI();
+    syncRackVisibility();
+    try { audio.playBubblePop(0.75); } catch {}
+    return true;
+  }
+
   function onCargoTab(tab, open = true) {
     const nowActive = Boolean(open && tab === 'cargo');
     if (cargo.active && !nowActive) cancelCargoMotion();
+    // v70: the cargo step always starts with an empty rack
+    if (nowActive && !cargo.active) clearCargoRack();
     cargo.active = nowActive;
     syncRackVisibility();
     syncCargoUI();
@@ -1194,7 +1230,9 @@ export function createGarageWave3(ctx) {
 
   pieceBtns.forEach((b) => b.addEventListener('click', () => {
     try { audio.unlock(); } catch {}
-    loadCargoPiece(b.dataset.cargo);
+    const id = b.dataset.cargo;
+    if (cargo.loaded.has(id)) unloadOneCargo(id);
+    else loadCargoPiece(id);
   }));
   cargoPanel.querySelector('#btn-cargo-again').addEventListener('click', () => { try { audio.unlock(); } catch {} unloadCargo(); });
   cargoPanel.querySelector('#btn-cargo-drive').addEventListener('click', () => {

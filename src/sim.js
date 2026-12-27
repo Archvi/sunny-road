@@ -38,6 +38,8 @@ export const DEFAULT_CONFIG = {
   tiltMaxDeg: 32.0,
   starCount: 10,
   starCollectRadius: 4.8,
+  redLightSec: 15,
+  duckWalkSpeed: 0.20,
 };
 
 export function clamp(v, lo, hi) {
@@ -356,7 +358,8 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
           d.quackBoost = true;
           emit({ type: 'ducks_honk_boost', id: d.id });
         }
-        const duckRate = (ahead > 12.5) ? 0.035 : (d.quackBoost ? 0.30 : 0.16);
+        const baseDuck = Number.isFinite(cfg.duckWalkSpeed) ? cfg.duckWalkSpeed : 0.20;
+        const duckRate = d.quackBoost ? baseDuck * 1.65 : baseDuck;
         d.progress = Math.min(1, d.progress + dt * duckRate);
         if (d.progress < 0.92 && ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
@@ -383,7 +386,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       if (lt.armed && ((ahead >= 4.0 && ahead <= 38.0 && p.speed > 0.5) || (gAheadL >= 5.2 && gAheadL <= 24.0 && (p.speed > 0.5 || g.speed > 0.5)))) {
         lt.armed = false;
         lt.color = 'red';
-        lt.timer = 3.1;
+        lt.timer = Number.isFinite(cfg.redLightSec) ? cfg.redLightSec : 15;
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {

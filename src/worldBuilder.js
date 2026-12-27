@@ -583,9 +583,44 @@ export function buildWorld(scene, track, simState) {
     const redMat = makeLens(0.80, 0xFF3B30);
     const yellowMat = makeLens(0.0, 0xFFCC00);
     const greenMat = makeLens(-0.80, 0x34C759);
+
+    // 3D LED countdown display mounted beside the traffic light head (faces approaching driver)
+    const cdCanvas = document.createElement('canvas');
+    cdCanvas.width = 192; cdCanvas.height = 192;
+    const cdCtx = cdCanvas.getContext('2d');
+    const cdTex = new THREE.CanvasTexture(cdCanvas);
+    cdTex.colorSpace = THREE.SRGBColorSpace;
+    const cdBox = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.55, 0.42), boxMat);
+    cdBox.position.set(-1.68, 0.45, 0);
+    cdBox.castShadow = true;
+    head.add(cdBox);
+    const cdScreenMat = new THREE.MeshBasicMaterial({ map: cdTex });
+    const cdFront = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.32), cdScreenMat);
+    cdFront.position.set(-1.68, 0.45, 0.22);
+    head.add(cdFront);
+    const cdBack = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.32), cdScreenMat);
+    cdBack.position.set(-1.68, 0.45, -0.22);
+    cdBack.rotation.y = Math.PI;
+    head.add(cdBack);
+
+    const drawCountdown = (text, colorHex) => {
+      cdCtx.fillStyle = '#11131A';
+      cdCtx.fillRect(0, 0, 192, 192);
+      cdCtx.strokeStyle = colorHex;
+      cdCtx.lineWidth = 10;
+      cdCtx.strokeRect(10, 10, 172, 172);
+      cdCtx.fillStyle = colorHex;
+      cdCtx.font = text.length > 2 ? '900 72px system-ui, sans-serif' : '900 104px system-ui, sans-serif';
+      cdCtx.textAlign = 'center';
+      cdCtx.textBaseline = 'middle';
+      cdCtx.fillText(text, 96, 100);
+      cdTex.needsUpdate = true;
+    };
+    drawCountdown('GO', '#34C759');
+
     g.add(head);
     encounterGroup.add(g);
-    return { group: g, head, redMat, yellowMat, greenMat };
+    return { group: g, head, redMat, yellowMat, greenMat, drawCountdown, lastCdKey: 'GO' };
   }
 
   // Crisp CanvasTexture for the Pedestrian / Duck Crossing Diamond Sign
@@ -692,7 +727,7 @@ export function buildWorld(scene, track, simState) {
     for (const bp of (encInit.boostPads || [])) {
       const m = sceneObj.clone(true);
       m.position.set(bp.x, 0.055, bp.z);
-      m.rotation.y = bp.heading + Math.PI;
+      m.rotation.y = bp.heading;
       encounterGroup.add(m);
     }
   });
@@ -762,6 +797,16 @@ export function buildWorld(scene, track, simState) {
       rig.redMat.emissiveIntensity = lt.color === 'red' ? 2.8 : 0.03;
       rig.yellowMat.color.setHex(lt.color === 'yellow' ? 0xffd000 : 0x262418);
       rig.yellowMat.emissiveIntensity = lt.color === 'yellow' ? 2.6 : 0.03;
+      if (rig.drawCountdown) {
+        const secs = Math.max(0, Math.ceil(lt.timer || 0));
+        const cdText = (lt.color === 'red' || lt.color === 'yellow') ? String(Math.max(1, secs)) : 'GO';
+        const cdCol = lt.color === 'red' ? '#FF3B30' : (lt.color === 'yellow' ? '#FFD60A' : '#34C759');
+        const key = cdText + cdCol;
+        if (rig.lastCdKey !== key) {
+          rig.lastCdKey = key;
+          rig.drawCountdown(cdText, cdCol);
+        }
+      }
       rig.greenMat.color.setHex(lt.color === 'green' ? 0x1ee858 : 0x16261c);
       rig.greenMat.emissiveIntensity = lt.color === 'green' ? 2.5 : 0.03;
       rig.head.scale.setScalar(lt.color === 'red' ? 1.0 + Math.sin(time * 8) * 0.04 : 1.0);

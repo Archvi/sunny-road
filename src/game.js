@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=53';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=54';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=53';
-import { createAudio } from './audio.js?v=53';
+import { buildWorld, THEMES } from './worldBuilder.js?v=54';
+import { createAudio } from './audio.js?v=54';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -1572,6 +1572,8 @@ const DEBUG_SPECS = [
   { key: 'autoCruiseSpeed',     label: 'autoCruiseSpeed',      min: 4,    max: 20,   step: 0.5 },
   { key: 'fairyTriggerSec',     label: 'fairyTriggerSec (s)',  min: 0.4,  max: 3.0,  step: 0.1 },
   { key: 'fairyTriggerLat',     label: 'fairyTriggerLat (m)',  min: 4.5,  max: 7.5,  step: 0.25 },
+  { key: 'redLightSec',         label: 'redLightSec (s)',      min: 2,    max: 25,   step: 1 },
+  { key: 'duckWalkSpeed',       label: 'duckWalkSpeed (/s)',   min: 0.10, max: 0.60, step: 0.02 },
 ];
 const DEFAULT_DEBUG_SNAPSHOT = {};
 for (const sp of DEBUG_SPECS) DEFAULT_DEBUG_SNAPSHOT[sp.key] = sim.cfg[sp.key];

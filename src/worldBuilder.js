@@ -418,7 +418,7 @@ export function buildWorld(scene, track, simState) {
     const makeProp = builders[themeId] || buildCountrysideProp;
     let idx = 0;
     // Countryside uses Rig's GLB toy trees (instanced) once the pack is loaded
-    const skipScatter = (themeId === 'countryside' && cs.ready) || (themeId === 'beach' && bc.ready) || (themeId === 'city' && ct.ready);
+    const skipScatter = (themeId === 'countryside' && cs.ready) || (themeId === 'beach' && bc.ready) || (themeId === 'city' && ct.ready) || (themeId === 'dino' && dn.ready);
     for (let s = 14; !skipScatter && s < track.totalLength - 10; s += 16) {
       const sample = track.sampleAtDistance(s);
       for (const side of [-1, 1]) {
@@ -1140,6 +1140,7 @@ export function buildWorld(scene, track, simState) {
   function applyThemeVisibility() {
     applyBeachVisibility();
     applyCityVisibility();
+    applyDinoVisibility();
 
     const on = activeThemeId === 'countryside';
     if (on) loadCountrysidePack();
@@ -1723,7 +1724,328 @@ export function buildWorld(scene, track, simState) {
     }
   }
 
+  // ===== Dino upgrade (Rig's approved 12-prop pack): instanced cycads/ferns/mushrooms/boulders/log fences/egg nests, mossy-stone curbs, jungle hills, sun, volcano, pterodactyls, Dino Park arches, baby dinos =====
+  const dn = { ready: false, started: false, group: new THREE.Group(), pteros: [] };
+  dn.group.name = 'dino_pack';
+  scene.add(dn.group);
+
+  // Mossy-stone rounded curbs (profile + vertex colors from the approved mockup)
+  function dinoCurb(side) {
+    const lat = side * (HALF + 0.38);
+    const w = 0.42, hgt = 0.26;
+    const prof = [[-w, 0.0], [-w, hgt * 0.45]];
+    for (let k = 0; k <= 10; k++) {
+      const a = Math.PI - (k / 10) * Math.PI;
+      prof.push([Math.cos(a) * w, hgt * 0.45 + Math.sin(a) * hgt * 1.15]);
+    }
+    prof.push([w, 0.0]);
+    const n = prof.length;
+    const pts = track.pts;
+    const pos = [], idx = [], col = [];
+    const stone = new THREE.Color(0xC9B58C), moss = new THREE.Color(0x7FB85A);
+    for (let i = 0; i <= pts.length; i++) {
+      const p = pts[i % pts.length];
+      for (const [pl, py] of prof) {
+        pos.push(p.x + p.rx * (lat + pl), py, p.z + p.rz * (lat + pl));
+        const topness = Math.max(0, Math.min(1, (py - 0.08) / 0.25));
+        const c = stone.clone().lerp(moss, topness * 0.85);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = 0; j < n - 1; j++) {
+        const a = i * n + j, b = a + 1, c = a + n, e = c + 1;
+        idx.push(a, c, b, b, c, e);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    dn.group.add(m);
+  }
+  dinoCurb(-1);
+  dinoCurb(1);
+
+  // Two-tone layered jungle hills: misty teal-green distant ridges + warm moss-green foreground
+  const dinoHills = new THREE.Group();
+  for (const [count, colors, dist0, yOff, phase] of [
+    [14, [0x7FC4B0, 0x8ACCB6, 0x74BCAE], 320, 0.55, 0.2],
+    [18, [0x8CCB5E, 0x97D467, 0x82C258], 250, 0.4, 0.35],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + phase;
+      const r = 26 + (i % 3) * 9;
+      const maxHorizR = r * 1.7;
+      let dist = dist0 + (i % 2) * 25;
+      let hx = 48 + Math.cos(a) * dist, hz = 10 + Math.sin(a) * dist;
+      while (Math.hypot(hx - track.closestPoint(hx, hz).x, hz - track.closestPoint(hx, hz).z) < maxHorizR + 36) {
+        dist += 16;
+        hx = 48 + Math.cos(a) * dist;
+        hz = 10 + Math.sin(a) * dist;
+      }
+      const h = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.95 }));
+      h.scale.set(1.65, yOff + (i % 3) * 0.09, 1.2);
+      h.position.set(hx, -2, hz);
+      dinoHills.add(h);
+    }
+  }
+  scene.add(dinoHills);
+
+  // Warm sun disc (follows the camera like the other theme suns)
+  const dinoSun = new THREE.Group();
+  dinoSun.add(new THREE.Mesh(new THREE.SphereGeometry(15, 24, 18), new THREE.MeshBasicMaterial({ color: 0xFFD45A, fog: false })));
+  const dinoGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false }));
+  dinoGlow.scale.setScalar(95);
+  dinoSun.add(dinoGlow);
+  scene.add(dinoSun);
+
+  function dinoInstanced(parts, list) {
+    if (!list.length) return;
+    for (const part of parts) {
+      const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+      list.forEach((t, i) => {
+        _q.setFromAxisAngle(_up, t.ry || 0);
+        _m.compose(_p.set(t.x, t.y || 0, t.z), _q, _s.setScalar(t.sc || 1));
+        im.setMatrixAt(i, _m);
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      dn.group.add(im);
+    }
+  }
+  function dinoClone(root, t) {
+    const c = root.clone(true);
+    c.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry = dequantizeGeometry(o.geometry);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+    c.position.set(t.x, t.y || 0, t.z);
+    c.rotation.y = t.ry || 0;
+    c.scale.setScalar(t.sc || 1);
+    dn.group.add(c);
+    return c;
+  }
+
+  const DINO_FILES = ['cycad', 'fern', 'mushrooms', 'boulder', 'fence', 'egg_nest', 'volcano', 'pterodactyl', 'arch', 'triceratops', 'stegosaurus', 'baby_trex_egg'];
+  const DINO_HEROES = [
+    { s: 24, side: 1, off: 10.5 },
+    { s: L * 0.28, side: -1, off: 11.5 },
+    { s: L * 0.56, side: 1, off: 11.5 },
+    { s: L * 0.82, side: -1, off: 11.0 },
+  ];
+  const nearDinoHero = (s, side, gap) => DINO_HEROES.some((h) => h.side === side && Math.abs(s - h.s) < gap);
+  const DINO_ARCH_S = [27, 300];
+  const nearDinoArch = (s, gap) => DINO_ARCH_S.some((a) => Math.abs(s - a) < gap);
+  // Baby dino groups: [trike, stego, hatch] as [s offset, side, lateral from road center, face tweak, scale]
+  const DINO_GROUPS = [
+    { s: 0, side: 1 },
+    { s: L * 0.42, side: -1 },
+    { s: L * 0.7, side: 1 },
+  ];
+
+  function loadDinoPack() {
+    if (dn.started) return;
+    dn.started = true;
+    Promise.all(DINO_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_dino_' + n + '.glb'))))
+      .then((gltfs) => {
+        const G = Object.fromEntries(DINO_FILES.map((n, i) => [n, gltfs[i].scene]));
+
+        // Dino Park arches centered on the road, away from the start arch, traffic light (180) and duck crossing (390)
+        for (const s of DINO_ARCH_S) {
+          const a = atLat(s, 0);
+          dinoClone(G.arch, { x: a.x, z: a.z, ry: a.p.heading });
+        }
+
+        // Log-and-vine fences tiled every 6.0 m (tile spans x -3.04..+3.04) at 7.0 m from road center
+        const fenceLat = 7.0;
+        const step = L / Math.round(L / 6.0);
+        const fences = [];
+        for (let s = step / 2; s < L; s += step) {
+          let d0 = Math.min(s, L - s);
+          if (d0 < 4.5) continue; // start arch
+          if (nearDinoArch(s, 3.6)) continue; // arch posts sit on the fence line
+          if (nearEncounter(s, 3.6)) continue; // traffic-light gantry posts / crossing signs
+          for (const side of [-1, 1]) {
+            const q = atLat(s, side * fenceLat);
+            if (!clearOfRoad(q.x, q.z, 1.2)) continue;
+            fences.push({ x: q.x, z: q.z, ry: alongRoad(q.p) });
+          }
+        }
+        dinoInstanced(bakeParts(G.fence), fences);
+
+        // Cycads behind the fences (mockup 1.1-1.4x)
+        const cycads = [];
+        for (const [s, side, off, sc, ry] of [[2, -1, 9, 1.15, 0.3], [12, -1, 12, 1.3, 1.1], [31, -1, 9, 1.2, 2.0], [40, 1, 17, 1.35, 0.7], [52, -1, 9, 1.2, 2.6], [58, 1, 12, 1.3, 1.7], [70, -1, 18, 1.4, 0.9], [36, 1, 9, 1.1, 2.2], [84, 1, 10, 1.3, 0.2], [86, -1, 10, 1.3, 1.4]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (clearOfRoad(q.x, q.z, 6)) cycads.push({ x: q.x, z: q.z, ry, sc });
+        }
+        let idx = 0;
+        for (let s = 96; s < L - 10; s += 16) {
+          for (const side of [-1, 1]) {
+            idx++;
+            const off = HALF + 8.5 + ((idx * 17) % 10);
+            const q = atLat(s, side * off);
+            if (!clearOfRoad(q.x, q.z, 5.8)) continue;
+            if (nearDinoHero(s, side, 14)) continue;
+            if (DINO_GROUPS.some((g) => g.side === side && Math.abs(s - g.s) < 16)) continue;
+            cycads.push({ x: q.x, z: q.z, ry: idx * 1.3, sc: 1.1 + (idx % 4) * 0.1 });
+          }
+        }
+        dinoInstanced(bakeParts(G.cycad), cycads);
+
+        // Giant ferns along the shoulders, behind the fences (0.95-1.2x)
+        const ferns = [];
+        for (const [s, side, off, sc, ry] of [[7.5, -1, 4.2, 0.95, 0.2], [17, -1, 3.6, 1.2, 1.3], [24, -1, 3.5, 1.0, 2.4], [35, -1, 3.8, 1.2, 0.8], [4.2, 1, 10.6, 1.0, 1.9], [23.5, 1, 3.6, 1.0, 0.5], [31, 1, 3.6, 1.15, 2.8], [44, 1, 3.6, 1.2, 1.1], [46, -1, 3.6, 1.1, 2.0]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (clearOfRoad(q.x, q.z, 2.6)) ferns.push({ x: q.x, z: q.z, ry, sc });
+        }
+        let fk = 0;
+        for (let s = 54; s < L; s += 9.0) {
+          for (const side of [-1, 1]) {
+            fk++;
+            if (fk % 3 === 0) continue;
+            if (nearEncounter(s, 5) || nearDinoArch(s, 4)) continue;
+            if (DINO_GROUPS.some((g) => g.side === side && Math.abs(s - g.s) < 14)) continue;
+            const q = atLat(s, side * (HALF + 3.5 + ((fk * 5) % 3) * 0.35));
+            if (!clearOfRoad(q.x, q.z, 2.6)) continue;
+            ferns.push({ x: q.x, z: q.z, ry: fk * 1.1, sc: 0.95 + (fk % 3) * 0.12 });
+          }
+        }
+        dinoInstanced(bakeParts(G.fern), ferns);
+
+        // Spotted mushrooms (1x)
+        const mush = [];
+        for (const [s, side, off, ry] of [[11.5, -1, 3.2, 0.4], [28.5, -1, 3.3, 1.6], [13.5, 1, 9.6, 2.2], [27, 1, 3.4, 0.9], [40, -1, 3.4, 2.9], [38, 1, 3.5, 1.2]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (clearOfRoad(q.x, q.z, 2.4)) mush.push({ x: q.x, z: q.z, ry, sc: 1.0 });
+        }
+        let mk = 0;
+        for (let s = 50; s < L; s += 13.0) {
+          for (const side of [-1, 1]) {
+            mk++;
+            if (mk % 2 === 0) continue;
+            if (nearEncounter(s, 5) || nearDinoArch(s, 4)) continue;
+            if (DINO_GROUPS.some((g) => g.side === side && Math.abs(s - g.s) < 14)) continue;
+            const q = atLat(s + 3, side * (HALF + 3.3));
+            if (!clearOfRoad(q.x, q.z, 2.4)) continue;
+            mush.push({ x: q.x, z: q.z, ry: mk * 0.9, sc: 1.0 });
+          }
+        }
+        dinoInstanced(bakeParts(G.mushrooms), mush);
+
+        // Mossy boulders + egg nests
+        const rocks = [], nests = [];
+        for (const [s, lat, sc, ry] of [[11.8, HALF + 13.0, 1.0, 0.4], [20, -(HALF + 7.5), 1.1, 1.2]]) {
+          const q = atLat(s, lat);
+          if (clearOfRoad(q.x, q.z, 3)) rocks.push({ x: q.x, z: q.z, ry, sc });
+        }
+        {
+          const q = atLat(38, HALF + 7.5);
+          if (clearOfRoad(q.x, q.z, 3)) nests.push({ x: q.x, z: q.z, ry: 0.3, sc: 1.1 });
+        }
+        for (let s = 60, k = 0; s < L; s += 38, k++) {
+          const side = k % 2 ? 1 : -1;
+          if (nearEncounter(s, 8) || nearDinoHero(s, side, 12)) continue;
+          const q = atLat(s, side * (HALF + 8 + (k % 3) * 2));
+          if (!clearOfRoad(q.x, q.z, 3.5)) continue;
+          if (k % 3 === 2) nests.push({ x: q.x, z: q.z, ry: k * 0.8, sc: 1.1 });
+          else rocks.push({ x: q.x, z: q.z, ry: k * 1.1, sc: 1.0 + (k % 2) * 0.1 });
+        }
+        dinoInstanced(bakeParts(G.boulder), rocks);
+        dinoInstanced(bakeParts(G.egg_nest), nests);
+
+        // Baby dinos behind the fences, facing the road / player (models face +Z)
+        let babies = 0;
+        for (const grp of DINO_GROUPS) {
+          const side = grp.side;
+          const spots = [
+            ['triceratops', grp.s + 18.0, HALF + 3.6, -0.35, 1.45],
+            ['stegosaurus', grp.s + 8.6, HALF + 9.6, -0.95, 1.6],
+            ['baby_trex_egg', grp.s + 5.6, HALF + 3.4, -0.1, 1.25],
+          ];
+          for (const [name, s0, lat, face, sc] of spots) {
+            const s = ((s0 % L) + L) % L;
+            if (nearDinoHero(s, side, 7) && grp.s !== 0) continue;
+            const q = atLat(s, side * lat);
+            if (!clearOfRoad(q.x, q.z, 2.6)) continue;
+            // face the road, turned a little toward oncoming drivers
+            const ry = faceRoad(q.x, q.z, q.p) + side * face * 0.6;
+            dinoClone(G[name], { x: q.x, z: q.z, ry, sc });
+            babies++;
+          }
+        }
+
+        // Smoking toy volcano on the left horizon near the start
+        {
+          // Mockup puts it at (-62, -125): left of the start straight, ahead of the chase camera
+          let x = -62, z = -125, push = 0;
+          while (!clearOfRoad(x, z, 30) && push < 10) { x -= 12; z -= 8; push++; }
+          dinoClone(G.volcano, { x, z, ry: 0.6, sc: 1.25 });
+          dn.volcano = { x, z };
+        }
+
+        // Gliding pterodactyls in the sky (lavender, with pink + yellow tints), circling gently
+        const pteroTints = [null, 0xFFB8CC, 0xFFE0A0];
+        const pteroSpots = [
+          [95, -34, 27, 2.3], [130, 62, 33, 2.5], [150, 8, 36, 2.1],
+          [L * 0.35, 40, 30, 2.3], [L * 0.6, -45, 34, 2.2], [L * 0.85, 38, 29, 2.4],
+        ];
+        pteroSpots.forEach(([s, lat, y, sc], i) => {
+          const q = atLat(((s % L) + L) % L, lat);
+          const c = dinoClone(G.pterodactyl, { x: q.x, y, z: q.z, ry: q.p.heading + Math.PI, sc });
+          const tint = pteroTints[i % 3];
+          if (tint) c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(tint); } });
+          dn.pteros.push({ obj: c, cx: q.x, cz: q.z, y, phase: i * 1.3, r: 9 + (i % 3) * 3 });
+        });
+
+        dn.ready = true;
+        dn.counts = { fences: fences.length, cycads: cycads.length, ferns: ferns.length, mushrooms: mush.length, boulders: rocks.length, nests: nests.length, babies, pteros: dn.pteros.length, arches: DINO_ARCH_S.length };
+        populateProps(activeThemeId);
+        applyThemeVisibility();
+      })
+      .catch((e) => console.warn('dino pack failed to load', e));
+  }
+
+  function applyDinoVisibility() {
+    const on = activeThemeId === 'dino';
+    if (on) loadDinoPack();
+    dn.group.visible = on && dn.ready;
+    dinoHills.visible = on;
+    dinoSun.visible = on;
+    if (on) hills.group.visible = false;
+  }
+
+  function updateDino(time, camera) {
+    if (!dn.group.visible) return;
+    if (camera) {
+      camera.getWorldDirection(_sunDir);
+      _sunDir.y = 0;
+      if (_sunDir.lengthSq() > 1e-4) {
+        _sunDir.normalize();
+        _sunRight.set(-_sunDir.z, 0, _sunDir.x);
+        const portrait = camera.aspect < 1;
+        dinoSun.position.copy(camera.position).addScaledVector(_sunDir, 230).addScaledVector(_sunRight, portrait ? -18 : -65);
+        dinoSun.position.y = camera.position.y + (portrait ? 40 : 62);
+      }
+    }
+    for (const p of dn.pteros) {
+      const a = time * 0.12 + p.phase;
+      p.obj.position.set(p.cx + Math.cos(a) * p.r, p.y + Math.sin(time * 0.8 + p.phase) * 1.2, p.cz + Math.sin(a) * p.r);
+      // face along the circle tangent (model faces +Z)
+      p.obj.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a));
+      p.obj.rotation.z = Math.sin(time * 0.8 + p.phase) * 0.12;
+    }
+  }
+
   setTheme('countryside');
 
-  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, updateBeach, updateCity, countryside: cs, beach: bc, city: ct };
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, updateBeach, updateCity, updateDino, countryside: cs, beach: bc, city: ct, dino: dn };
 }

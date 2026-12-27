@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=54';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=55';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=54';
-import { createAudio } from './audio.js?v=54';
+import { buildWorld, THEMES } from './worldBuilder.js?v=55';
+import { createAudio } from './audio.js?v=55';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -2134,6 +2134,7 @@ function animate(now) {
   world.updateCountryside?.(sim.time, camera);
   world.updateBeach?.(sim.time, camera);
   world.updateCity?.(sim.time, camera);
+  world.updateDino?.(sim.time, camera);
 
   // Animate 3D Sparkle Fairy Elf swooping beside the car during off-road rescue
   const fairyActive = Boolean(sim.player.fairy && sim.player.fairy.active && !garageOpen);

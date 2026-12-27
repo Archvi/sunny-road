@@ -3,7 +3,7 @@
 // (KHR_mesh_quantization -> dequantizeGeometry, same as the other Wave 2 props).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { dequantizeGeometry } from './garageWave2.js?v=64';
+import { dequantizeGeometry } from './garageWave2.js?v=65';
 
 export const WEATHERS = ['sunny', 'rain', 'night', 'snow'];
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
@@ -40,7 +40,7 @@ export function createGarageWeather(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=64'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=65'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {

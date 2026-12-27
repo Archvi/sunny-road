@@ -1211,9 +1211,9 @@
       transition: transform 0.12s ease;
     }
     .fuel-nozzle-btn svg { width: 62px; height: 62px; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0,0,0,0.12)); }
-    .fuel-nozzle-btn.fuel-red { background: linear-gradient(180deg, #FF8A80 0%, #FF5252 60%, #E53935 100%); }
-    .fuel-nozzle-btn.fuel-blue { background: linear-gradient(180deg, #81D4FA 0%, #29B6F6 60%, #039BE5 100%); }
-    .fuel-nozzle-btn.fuel-yellow { background: linear-gradient(180deg, #FFF176 0%, #FFD54F 60%, #FFC107 100%); }
+    .fuel-nozzle-btn.fuel-red { background: linear-gradient(180deg, #FF8C87 0%, #F0544F 60%, #D63F3B 100%); }
+    .fuel-nozzle-btn.fuel-blue { background: linear-gradient(180deg, #7FC6F8 0%, #3DA5F5 60%, #2384D6 100%); }
+    .fuel-nozzle-btn.fuel-yellow { background: linear-gradient(180deg, #FFC55C 0%, #F5A623 60%, #E08E0B 100%); }
     .fuel-nozzle-btn:active { transform: scale(0.92) translateY(3px); }
     .fuel-nozzle-btn.wanted { animation: fuelWanted 1.2s infinite ease-in-out; }
     @keyframes fuelWanted { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
@@ -1600,9 +1600,9 @@
     <div class="garage-subtray" data-panel="fuel">
       <div class="task-card fuel-card">
         <div class="fuel-nozzle-row" id="fuel-match-row">
-          <button class="fuel-nozzle-btn fuel-red" data-fuel="red" aria-label="Red nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50V20a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v30z" fill="#FF5252" stroke="#fff" stroke-width="3"/><path d="M42 24h6a4 4 0 0 1 4 4v8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="10" y="48" width="36" height="7" rx="3" fill="#fff"/></svg></button>
-          <button class="fuel-nozzle-btn fuel-blue" data-fuel="blue" aria-label="Blue nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50V20a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v30z" fill="#29B6F6" stroke="#fff" stroke-width="3"/><path d="M42 24h6a4 4 0 0 1 4 4v8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="10" y="48" width="36" height="7" rx="3" fill="#fff"/></svg></button>
-          <button class="fuel-nozzle-btn fuel-yellow" data-fuel="yellow" aria-label="Yellow nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50V20a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v30z" fill="#FFD54F" stroke="#fff" stroke-width="3"/><path d="M42 24h6a4 4 0 0 1 4 4v8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="10" y="48" width="36" height="7" rx="3" fill="#fff"/></svg></button>
+          <button class="fuel-nozzle-btn fuel-red" data-fuel="red" aria-label="Red heart nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 55C14 43 7 34 7 24.5 7 16.5 13 11 20 11c5 0 9.5 2.8 12 7 2.5-4.2 7-7 12-7 7 0 13 5.5 13 13.5C57 34 50 43 32 55z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><ellipse cx="20" cy="22" rx="4.5" ry="3" fill="#FFD9D7" transform="rotate(-35 20 22)"/></svg></button>
+          <button class="fuel-nozzle-btn fuel-blue" data-fuel="blue" aria-label="Blue drop nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C32 6 12 29 12 40a20 20 0 0 0 40 0C52 29 32 6 32 6z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M22 40a10 10 0 0 0 7 10" fill="none" stroke="#BFE3FC" stroke-width="4" stroke-linecap="round"/></svg></button>
+          <button class="fuel-nozzle-btn fuel-yellow" data-fuel="yellow" aria-label="Yellow lightning nozzle"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M37 4 13 36h14l-4 24 26-34H34l3-22z" fill="#232933" stroke="#232933" stroke-width="3" stroke-linejoin="round"/></svg></button>
         </div>
         <button id="btn-fuel-fill" class="fuel-fill-btn" aria-label="Fill up" style="display:none"><span class="fuel-fill-ico">⛽</span></button>
         <div class="fuel-done-row" id="fuel-done-row" style="display:none">
@@ -1751,6 +1751,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=65"></script>
+  <script type="module" src="src/game.js?v=66"></script>
 </body>
 </html>

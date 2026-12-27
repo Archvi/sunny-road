@@ -4,11 +4,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// v66: Sprout-locked color + symbol pairs (Red ♥ / Blue 💧 / Yellow ⚡ marigold).
 export const FUEL_COLORS = {
-  red: 0xFF5252,
-  blue: 0x29B6F6,
-  yellow: 0xFFD54F,
+  red: 0xF0544F,
+  blue: 0x3DA5F5,
+  yellow: 0xF5A623,
 };
+// v66: Rig's hinged fuel door mount on car_player (upper rear-left fender).
+const FUEL_DOOR_MOUNT = [-0.868, 0.885, 1.385];
+const FUEL_DOOR_OPEN_Y = -1.85; // ~106° forward
+// v66: pump parked off the rear-left corner so it never covers the open fuel door.
+const FUEL_PUMP_AT = [-2.80, 0, 0.55];
 const FUEL_KEYS = ['red', 'blue', 'yellow'];
 export const STICKER_IDS = ['sun', 'star', 'paw', 'heart', 'bolt', 'rainbow'];
 const MAX_STICKERS = 12;
@@ -84,7 +90,7 @@ export function createGarageWave2(ctx) {
 
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=65'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=66'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -142,7 +148,14 @@ export function createGarageWave2(ctx) {
     pulseBoost: 0,
     glugAcc: 0,
     portNormal: new THREE.Vector3(-1, 0, 0),
-    portAnchorLocal: new THREE.Vector3(-0.88, 0.80, 1.30),
+    portAnchorLocal: new THREE.Vector3(...FUEL_DOOR_MOUNT),
+    // v66 hinged door
+    lid: null,
+    tether: null,
+    badges: {},
+    doorOpen: false,
+    doorTween: null,
+    celebrated: false,
   };
   fuel.root.name = 'wave2_fuel_station';
   fuel.root.visible = false;
@@ -209,13 +222,24 @@ export function createGarageWave2(ctx) {
       if (o.isMesh && o.material && o.material.name === 'port_ring_mat') fuel.portRingMats.push(o.material);
     });
     fuel.portRingMats = [...new Set(fuel.portRingMats)];
-    const anchor = findPortAnchor();
-    fuel.portAnchorLocal.copy(anchor.local);
-    fuel.portNormalLocal = anchor.nLocal.clone().normalize();
-    port.position.copy(anchor.local).addScaledVector(fuel.portNormalLocal, 0.004);
-    port.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), fuel.portNormalLocal);
+    // v66: Rig's tested mount, parented straight to the car root (clear of wheel_rl).
+    fuel.portAnchorLocal.set(...FUEL_DOOR_MOUNT);
+    fuel.portNormalLocal = new THREE.Vector3(-1, 0, 0);
+    port.position.set(...FUEL_DOOR_MOUNT);
+    port.rotation.set(0, -Math.PI / 2, 0);
     port.visible = false;
     playerRig.root.add(port);
+    fuel.lid = port.getObjectByName('fuel_door_lid');
+    fuel.tether = port.getObjectByName('tethered_cap');
+    for (const k of FUEL_KEYS) fuel.badges[k] = port.getObjectByName('badge_' + k);
+    setDoorShut();
+    showBadge(fuel.target);
+    // tab=fuel deep link can enter before the props finish loading
+    if (fuel.active) {
+      port.visible = true;
+      placeFuelStation();
+      if (fuel.beat === 'fill') openFuelDoor(false); else openFuelDoor(true);
+    }
 
     const nz = { red, blue, yellow };
     for (const k of FUEL_KEYS) {
@@ -262,7 +286,7 @@ export function createGarageWave2(ctx) {
     // Pump beside the rear-left of the car, front (+Z) turned toward the rear-left camera.
     // pump stands behind the rear-left corner, its gauge front (+Z) turned to the rear-left camera,
     // holster side (+X) facing the car's fuel port
-    const p = carLocalToWorld(-2.80, 0, 0.55);
+    const p = carLocalToWorld(...FUEL_PUMP_AT);
     fuel.root.position.copy(p);
     fuel.root.quaternion.copy(playerRig.root.quaternion);
     fuel.root.rotateY(-0.62);
@@ -273,7 +297,8 @@ export function createGarageWave2(ctx) {
     if (!fuel.port) return out.set(0, 0, 0);
     fuel.port.updateMatrixWorld(true);
     // opening sits slightly out along the port's +Z
-    return fuel.port.localToWorld(out.set(0, 0, 0.07));
+    // v66: filler-neck mouth of the hinged door (port_ring sits at local z ≈ 0.13)
+    return fuel.port.localToWorld(out.set(0, 0.012, 0.15));
   }
   function portNormalWorld(out = new THREE.Vector3()) {
     if (!fuel.port) return out.set(-1, 0, 0);
@@ -334,6 +359,56 @@ export function createGarageWave2(ctx) {
     fuel.hose.geometry = geo;
   }
 
+  // ---- v66 hinged fuel door ----
+  function showBadge(k) {
+    for (const key of FUEL_KEYS) if (fuel.badges[key]) fuel.badges[key].visible = key === k;
+  }
+  function cancelDoorTween() {
+    if (fuel.doorTween) {
+      const i = tweens.indexOf(fuel.doorTween);
+      if (i >= 0) tweens.splice(i, 1);
+      fuel.doorTween = null;
+    }
+  }
+  function setDoorShut() {
+    cancelDoorTween();
+    fuel.doorOpen = false;
+    if (fuel.lid) fuel.lid.rotation.y = 0;
+    if (fuel.tether) fuel.tether.visible = false;
+  }
+  function openFuelDoor(animate = true) {
+    if (!fuel.lid) return;
+    showBadge(fuel.target);
+    if (fuel.tether) fuel.tether.visible = true;
+    if (fuel.doorOpen && !fuel.doorTween) { fuel.lid.rotation.y = FUEL_DOOR_OPEN_Y; return; }
+    cancelDoorTween();
+    fuel.doorOpen = true;
+    if (!animate) { fuel.lid.rotation.y = FUEL_DOOR_OPEN_Y; return; }
+    const from = fuel.lid.rotation.y;
+    audio.playPopStamp(1.35); // cute click as the flap swings open
+    fuel.doorTween = tween(0.55, (e) => {
+      // slight overshoot so the flap pops open
+      const back = 1 + 1.4 * Math.pow(e - 1, 3) + 0.4 * Math.pow(e - 1, 2);
+      fuel.lid.rotation.y = from + (FUEL_DOOR_OPEN_Y - from) * back;
+    }, () => { fuel.lid.rotation.y = FUEL_DOOR_OPEN_Y; fuel.doorTween = null; }, (k) => k, 'fueldoor');
+  }
+  function snapFuelDoorShut(onDone) {
+    if (!fuel.lid) { if (onDone) onDone(); return; }
+    cancelDoorTween();
+    fuel.doorOpen = false;
+    const from = fuel.lid.rotation.y;
+    fuel.doorTween = tween(0.22, (e) => {
+      fuel.lid.rotation.y = from * (1 - e * e); // accelerate into the shut
+    }, () => {
+      fuel.lid.rotation.y = 0;
+      if (fuel.tether) fuel.tether.visible = false;
+      fuel.doorTween = null;
+      if (audio.playWrenchClick) audio.playWrenchClick(2); // clack!
+      audio.playPopStamp(0.55);
+      if (onDone) onDone();
+    }, (k) => k, 'fueldoor');
+  }
+
   // ---- UI ----
   const ui = {
     match: document.getElementById('fuel-match-row'),
@@ -344,7 +419,7 @@ export function createGarageWave2(ctx) {
     const b = fuel.beat;
     if (ui.match) ui.match.style.display = b === 'match' || b === 'fly' ? 'flex' : 'none';
     if (ui.fillBtn) ui.fillBtn.style.display = b === 'fill' ? 'inline-flex' : 'none';
-    if (ui.doneRow) ui.doneRow.style.display = b === 'full' || b === 'returning' ? 'flex' : 'none';
+    if (ui.doneRow) ui.doneRow.style.display = (b === 'full' || b === 'returning') && fuel.celebrated ? 'flex' : 'none';
     document.querySelectorAll('.fuel-nozzle-btn').forEach((btn) => {
       btn.classList.toggle('wanted', btn.dataset.fuel === fuel.target && b === 'match');
     });
@@ -358,6 +433,7 @@ export function createGarageWave2(ctx) {
     fuel.level = 0;
     fuel.beat = 'match';
     if (newColor) fuel.target = pickTarget(fuel.fills > 0 ? fuel.target : null);
+    fuel.celebrated = false;
     holsterAll();
     setLevelVisual(0.02);
     if (fuel.bubbles) fuel.bubbles.visible = false;
@@ -369,8 +445,11 @@ export function createGarageWave2(ctx) {
     fuel.root.visible = fuel.ready;
     if (fuel.port) fuel.port.visible = true;
     placeFuelStation();
-    if (fuel.beat === 'full' || fuel.beat === 'returning') resetFuelRound(true);
+    if (fuel.beat === 'full' || fuel.beat === 'returning' || fuel.beat === 'closing') resetFuelRound(true);
     else if (fuel.beat !== 'fill') resetFuelRound(false);
+    // door swings open as the camera settles on the rear-left fender
+    if (fuel.beat === 'fill') { showBadge(fuel.target); openFuelDoor(false); }
+    else later(() => { if (fuel.active && fuel.beat === 'match') openFuelDoor(true); }, 450);
     syncFuelUI();
   }
   function leaveFuel() {
@@ -378,6 +457,10 @@ export function createGarageWave2(ctx) {
     fuel.root.visible = false;
     if (fuel.port) fuel.port.visible = false;
     fuel.holding = false;
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
+    setDoorShut();
+    if (fuel.beat === 'closing') { fuel.beat = 'full'; fuel.docked = null; holsterAll(); }
   }
 
   function wobbleBtn(el) {
@@ -458,19 +541,8 @@ export function createGarageWave2(ctx) {
     setLevelVisual(1);
     if (fuel.levelMat && fuel.levelMat.emissive) fuel.levelMat.emissiveIntensity = 1.1;
     if (fuel.bubbles) fuel.bubbles.visible = false;
-    audio.playStarChime(fuel.fills + 2);
-    audio.playFairyChime && audio.playFairyChime();
-    ctx.hopCar(0.46);
-    const pw = portWorld(new THREE.Vector3()).project(camera);
-    const sx = (pw.x * 0.5 + 0.5) * window.innerWidth;
-    const sy = (-pw.y * 0.5 + 0.5) * window.innerHeight;
-    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => ctx.spawnSplatter(sx, sy, c, 9));
-    const starAt = portWorld(new THREE.Vector3());
-    for (let i = 0; i < 6; i++) ctx.spawnFairySparkle(starAt);
-    ctx.recordSkill && ctx.recordSkill('Fuel & Pump (Color Match)');
-    ctx.onStationComplete && ctx.onStationComplete('fuel'); // v63 star jar
-    const pill = document.getElementById('step-pill-fuel');
-    if (pill) pill.classList.add('done');
+    fuel.celebrated = false;
+    ctx.hopCar(0.2);
     syncFuelUI();
     // nozzle returns cleanly to its holster
     const k = fuel.docked;
@@ -490,17 +562,39 @@ export function createGarageWave2(ctx) {
       }, () => {
         holsterNozzle(k);
         fuel.docked = null;
-        fuel.beat = 'full';
+        fuel.beat = 'closing';
         syncFuelUI();
+        // v66: snap the fuel door shut with a clack, then celebrate
+        snapFuelDoorShut(() => { if (fuel.active) celebrateFuel(); else fuel.beat = 'full'; });
       }, easeInOut, 'fuel');
     }, 650);
   }
 
+  function celebrateFuel() {
+    fuel.beat = 'full';
+    fuel.celebrated = true;
+    audio.playStarChime(fuel.fills + 2);
+    audio.playFairyChime && audio.playFairyChime();
+    ctx.hopCar(0.46);
+    const pw = portWorld(new THREE.Vector3()).project(camera);
+    const sx = (pw.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-pw.y * 0.5 + 0.5) * window.innerHeight;
+    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => ctx.spawnSplatter(sx, sy, c, 9));
+    const starAt = portWorld(new THREE.Vector3());
+    for (let i = 0; i < 6; i++) ctx.spawnFairySparkle(starAt);
+    ctx.recordSkill && ctx.recordSkill('Fuel & Pump (Color Match)');
+    ctx.onStationComplete && ctx.onStationComplete('fuel'); // v63 star jar
+    const pill = document.getElementById('step-pill-fuel');
+    if (pill) pill.classList.add('done');
+    syncFuelUI();
+  }
+
   function fillAgain() {
-    if (fuel.beat !== 'full' && fuel.beat !== 'returning') return;
+    if (fuel.beat !== 'full' && fuel.beat !== 'returning' && fuel.beat !== 'closing') return;
     for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].tag === 'fuel') tweens.splice(i, 1);
     audio.playPopStamp(1.1);
     resetFuelRound(true);
+    openFuelDoor(true);
   }
 
   function fuelTap3D(clientX, clientY) {
@@ -582,18 +676,18 @@ export function createGarageWave2(ctx) {
   // Camera framing for the fuel station: rear-left quarter, sees port + pump + nozzles.
   function fuelCamera(desiredCam, desiredLook, { w, h, isLandMobile }) {
     playerRig.root.updateMatrixWorld(true);
-    const port = fuel.port ? portWorld(new THREE.Vector3()) : carLocalToWorld(-0.9, 0.8, 1.1);
-    const pump = fuel.pump ? fuel.pump.getWorldPosition(new THREE.Vector3()) : carLocalToWorld(-2.5, 0, 1.5);
-    const center = port.clone().lerp(pump, 0.5);
-    center.y = 0.95;
-    // view direction: from rear-left, slightly behind
-    const dir = new THREE.Vector3(-0.86, 0, 0.50).transformDirection(playerRig.root.matrixWorld).normalize();
+    const port = fuel.port ? portWorld(new THREE.Vector3()) : carLocalToWorld(-0.95, 0.9, 1.385);
+    const pump = fuel.pump ? fuel.pump.getWorldPosition(new THREE.Vector3()) : carLocalToWorld(...FUEL_PUMP_AT);
     const portrait = w <= 680 && !isLandMobile;
-    const dist = isLandMobile ? 5.0 : (portrait ? 8.6 : 7.2);
+    const center = port.clone().lerp(pump, portrait ? 0.46 : 0.36);
+    center.y = 0.85;
+    // v66: look from the rear-left quarter so the swung-open door faces the camera
+    const dir = new THREE.Vector3(-0.55, 0, 0.835).transformDirection(playerRig.root.matrixWorld).normalize();
+    const dist = isLandMobile ? 5.0 : (portrait ? 7.4 : 6.2);
     desiredCam.copy(center).addScaledVector(dir, dist);
-    desiredCam.y = isLandMobile ? 2.5 : 2.9;
+    desiredCam.y = isLandMobile ? 2.3 : 2.6;
     desiredLook.copy(center);
-    desiredLook.y = isLandMobile ? 0.95 : 0.9;
+    desiredLook.y = isLandMobile ? 0.85 : 0.8;
   }
 
   // ======================================================================
@@ -615,7 +709,7 @@ export function createGarageWave2(ctx) {
   const texLoader = new THREE.TextureLoader();
   function loadStickerTextures() {
     return Promise.all(STICKER_IDS.map((id) => new Promise((resolve) => {
-      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=65'), (t) => {
+      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=66'), (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         stickers.textures[id] = t;
@@ -818,14 +912,14 @@ export function createGarageWave2(ctx) {
     for (const id of timers) clearTimeout(id);
     timers.clear();
     for (let i = tweens.length - 1; i >= 0; i--) {
-      if (tweens[i].tag === 'fuel' || tweens[i].tag === 'sticker') tweens.splice(i, 1);
+      if (tweens[i].tag === 'fuel' || tweens[i].tag === 'sticker' || tweens[i].tag === 'fueldoor') tweens.splice(i, 1);
     }
     fuel.busy = false;
     fuel.holding = false;
     fuel.flyingKey = null;
     if (fuel.ready) {
       if (fuel.beat === 'fly') { fuel.beat = 'match'; holsterAll(); }
-      else if (fuel.beat === 'returning') { fuel.beat = 'full'; fuel.docked = null; holsterAll(); }
+      else if (fuel.beat === 'returning' || fuel.beat === 'closing') { fuel.beat = 'full'; fuel.docked = null; holsterAll(); fuel.celebrated = true; }
       else if (fuel.beat === 'match') holsterAll();
       if (fuel.docked && fuel.nozzles[fuel.docked]) {
         const pose = dockPose(fuel.docked);
@@ -902,6 +996,32 @@ export function createGarageWave2(ctx) {
       fuelLevel: +fuel.level.toFixed(3), fuelBarY: fuel.levelBar ? +fuel.levelBar.scale.y.toFixed(3) : null,
       fuelBusy: fuel.busy, fuelHolding: fuel.holding, fills: fuel.fills,
       portVisible: !!(fuel.port && fuel.port.visible), pumpVisible: fuel.root.visible,
+      doorLidY: fuel.lid ? +fuel.lid.rotation.y.toFixed(3) : null, doorOpen: fuel.doorOpen,
+      tetherVisible: !!(fuel.tether && fuel.tether.visible), celebrated: fuel.celebrated,
+      badges: Object.fromEntries(FUEL_KEYS.map((k) => [k, !!(fuel.badges[k] && fuel.badges[k].visible)])),
+      portPos: fuel.port ? fuel.port.position.toArray().map((v) => +v.toFixed(3)) : null,
+      portRotY: fuel.port ? +fuel.port.rotation.y.toFixed(4) : null,
+      portParent: fuel.port && fuel.port.parent ? fuel.port.parent.name : null,
+      dockCheck: (() => {
+        const k = fuel.docked; if (!k || !fuel.nozzles[k]) return null;
+        const tip = fuel.nozzles[k].getObjectByName('spout_tip');
+        if (!tip) return null;
+        const t = tip.getWorldPosition(new THREE.Vector3());
+        const pw = portWorld(new THREE.Vector3());
+        const tl = fuel.port.worldToLocal(t.clone());
+        return { tipLocal: tl.toArray().map((v) => +v.toFixed(3)), dist: +t.distanceTo(pw).toFixed(3) };
+      })(),
+      ringHex: fuel.portRingMats[0] ? fuel.portRingMats[0].color.getHexString() : null,
+      screen: (() => {
+        const pr = (v) => { const s = v.project(camera); return [Math.round((s.x * 0.5 + 0.5) * window.innerWidth), Math.round((-s.y * 0.5 + 0.5) * window.innerHeight)]; };
+        const o = {};
+        if (fuel.port) o.door = pr(fuel.port.getWorldPosition(new THREE.Vector3()));
+        const bk = FUEL_KEYS.find((k) => fuel.badges[k] && fuel.badges[k].visible);
+        if (bk) o.badge = pr(fuel.badges[bk].getWorldPosition(new THREE.Vector3()));
+        if (fuel.tether) o.cap = pr(fuel.tether.getWorldPosition(new THREE.Vector3()));
+        if (fuel.pump) o.pump = pr(fuel.pump.getWorldPosition(new THREE.Vector3()));
+        return o;
+      })(),
       portAnchor: fuel.portAnchorLocal.toArray().map((v) => +v.toFixed(3)),
       portNormal: fuel.portNormalLocal ? fuel.portNormalLocal.toArray().map((v) => +v.toFixed(2)) : null,
       ringMats: fuel.portRingMats.length,

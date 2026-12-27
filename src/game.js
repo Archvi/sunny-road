@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=65';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=66';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -14,15 +14,15 @@ import {
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=65';
-import { createGarageUnit2 } from './garageUnit2.js?v=65';
-import { createGaragePaint } from './garagePaint.js?v=65';
-import { createGarageWave2 } from './garageWave2.js?v=65';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=65';
-import { createGarageWave3 } from './garageWave3.js?v=65';
+} from './carBuilder.js?v=66';
+import { createGarageUnit2 } from './garageUnit2.js?v=66';
+import { createGaragePaint } from './garagePaint.js?v=66';
+import { createGarageWave2 } from './garageWave2.js?v=66';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=66';
+import { createGarageWave3 } from './garageWave3.js?v=66';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=65';
-import { createAudio } from './audio.js?v=65';
+import { buildWorld, THEMES } from './worldBuilder.js?v=66';
+import { createAudio } from './audio.js?v=66';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -74,7 +74,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=65'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=66'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);

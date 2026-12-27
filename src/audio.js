@@ -113,12 +113,13 @@ export function createAudio() {
       masterGain.gain.value = muted ? 0 : 0.92;
       masterGain.connect(ctx.destination);
       // v63 Parent Gate: separate Music / SFX buses under the master mute.
+      try { if (typeof navigator !== 'undefined' && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
       sfxBus = ctx.createGain();
       sfxBus.gain.value = sfxEnabled ? 1 : 0;
-      sfxBus.connect(sfxBus);
+      sfxBus.connect(masterGain);
       musicBus = ctx.createGain();
       musicBus.gain.value = musicEnabled ? 1 : 0;
-      musicBus.connect(sfxBus);
+      musicBus.connect(masterGain);
     }
     if (ctx.state !== 'running' && ctx.state !== 'closed') {
       ctx.resume().catch(() => {});

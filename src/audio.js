@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=60',
-  engineHigh: 'engine_loop.mp3?v=60',
+  engineLow:  'engine_idle.mp3?v=61',
+  engineHigh: 'engine_loop.mp3?v=61',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=60',
+  brake:   'brake.mp3?v=61',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -510,6 +510,64 @@ export function createAudio() {
     }
   }
 
+  // === v61 Wave 2A/2C: playful fuel boing, glug-glug bubbles, sticker pop ===
+  function playFuelBoing() {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const t0 = ac.currentTime + 0.01;
+    const o = ac.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(330, t0);
+    o.frequency.exponentialRampToValueAtTime(180, t0 + 0.12);
+    o.frequency.exponentialRampToValueAtTime(260, t0 + 0.26);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+    o.connect(g).connect(masterGain);
+    o.start(t0); o.stop(t0 + 0.34);
+  }
+  function playFuelGlug(level = 0) {
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const t0 = ac.currentTime + 0.005;
+    const base = 220 + Math.max(0, Math.min(1, level)) * 260;
+    for (let i = 0; i < 2; i++) {
+      const t = t0 + i * 0.09;
+      const o = ac.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(base * (i ? 1.12 : 1), t);
+      o.frequency.exponentialRampToValueAtTime(base * (i ? 1.7 : 1.5), t + 0.07);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+      o.connect(g).connect(masterGain);
+      o.start(t); o.stop(t + 0.09);
+    }
+  }
+  function playStickerPop() {
+    playSample('pop', { gain: 0.6, rate: 1.35 });
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const t0 = ac.currentTime + 0.03;
+    [1320, 1760, 2200].forEach((f, i) => {
+      const t = t0 + i * 0.05;
+      const o = ac.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(masterGain);
+      o.start(t); o.stop(t + 0.18);
+    });
+  }
+
   // === v60 Wave 2B: Horn & Sound Studio — 4 synthesized kid-friendly horns ===
   const HORN_STYLES = ['duck', 'rev', 'giggle', 'yawn'];
   let hornStyle = null; // null = classic horn sample (nothing equipped yet)
@@ -862,6 +920,9 @@ export function createAudio() {
     playFairyChime,
     playBlinkerTick,
     playStarChime,
+    playFuelBoing,
+    playFuelGlug,
+    playStickerPop,
     playLapChime,
     playTurboBoost,
     playMudSplash,

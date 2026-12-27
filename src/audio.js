@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=68',
-  engineHigh: 'engine_loop.mp3?v=68',
+  engineLow:  'engine_idle.mp3?v=69',
+  engineHigh: 'engine_loop.mp3?v=69',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=68',
+  brake:   'brake.mp3?v=69',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',

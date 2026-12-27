@@ -697,6 +697,8 @@ export function buildWorld(scene, track, simState) {
         [signBackMat, signBackMat, signBackMat, signBackMat, signFaceMat, signFaceMat]
       );
       board.position.y = 2.85;
+      // v69: sit the plaque in front of the pole (local +Z faces the approaching car) so the post never clips it
+      board.position.z = 0.18;
       board.rotation.z = Math.PI / 4; // Classic yellow diamond warning sign!
       board.castShadow = true;
       signGroup.add(board);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=68';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=69';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,15 +15,15 @@ import {
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=68';
-import { createGarageUnit2 } from './garageUnit2.js?v=68';
-import { createGaragePaint } from './garagePaint.js?v=68';
-import { createGarageWave2 } from './garageWave2.js?v=68';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=68';
-import { createGarageWave3 } from './garageWave3.js?v=68';
+} from './carBuilder.js?v=69';
+import { createGarageUnit2 } from './garageUnit2.js?v=69';
+import { createGaragePaint } from './garagePaint.js?v=69';
+import { createGarageWave2 } from './garageWave2.js?v=69';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=69';
+import { createGarageWave3 } from './garageWave3.js?v=69';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=68';
-import { createAudio } from './audio.js?v=68';
+import { buildWorld, THEMES } from './worldBuilder.js?v=69';
+import { createAudio } from './audio.js?v=69';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -75,7 +75,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=68'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=69'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -2829,7 +2829,9 @@ function animate(now) {
     const rect = garageDrawer.getBoundingClientRect();
     const coveredH = Math.max(0, h - rect.top);
     const isLandMobile = h <= 460;
-    camera.setViewOffset(w, h, 0, coveredH * (isLandMobile ? 0.46 : 0.44), w, h);
+    // v69: landscape 4. Fix sits lower in frame so the open engine bay clears the top step pills
+    const fixLandShift = isLandMobile && activeGarageTab === 'fix' && !garageU2.fixDone() ? 0.30 : 0;
+    camera.setViewOffset(w, h, 0, coveredH * ((isLandMobile ? 0.46 : 0.44) - fixLandShift), w, h);
     playerRig.root.updateMatrixWorld(true);
     const rx = Math.cos(sim.player.heading);
     const rz = -Math.sin(sim.player.heading);

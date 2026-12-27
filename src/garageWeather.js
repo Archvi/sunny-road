@@ -3,14 +3,15 @@
 // (KHR_mesh_quantization -> dequantizeGeometry, same as the other Wave 2 props).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { dequantizeGeometry } from './garageWave2.js?v=68';
+import { dequantizeGeometry } from './garageWave2.js?v=69';
 
 export const WEATHERS = ['sunny', 'rain', 'night', 'snow'];
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
+const STAR_DOME_R = 800;
 const WIPER_MOUNT = [0, 1.118, -0.690];
 const LAMP_MOUNT = [0, 1.699, 0.70];
-const WIPER_L = [-0.85, 0.30];
-const WIPER_R = [-0.30, 0.85];
+// v69: Rig's low-profile wipers sweep in parallel, parked (0) -> mid-sweep (-0.35 rad)
+const WIPER_SWEEP = [0, -0.35];
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeOutBack = (t) => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -40,7 +41,7 @@ export function createGarageWeather(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=68'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=69'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -95,7 +96,10 @@ export function createGarageWeather(ctx) {
   let sunnyBg = null;
   let sunnyFog = null;
 
-  // stars (night): camera-facing sprite cloud placed far ahead of the camera
+  // stars (night): camera-facing sprites on a far sky dome (radius > every hill), depth-tested so
+  // hills, trees, props and the car always draw in front of them
+  camera.far = Math.max(camera.far, STAR_DOME_R + 300);
+  camera.updateProjectionMatrix();
   const starGroup = new THREE.Group();
   starGroup.name = 'weather_stars';
   starGroup.visible = false;
@@ -120,12 +124,12 @@ export function createGarageWeather(ctx) {
   })();
   const stars = [];
   for (let i = 0; i < 46; i++) {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false, depthTest: true, fog: false }));
     const s = 2.2 + Math.random() * 2.6;
     m.scale.set(s, s, 1);
-    m.renderOrder = -1;
+    m.renderOrder = 0;
     // spread across the upper sky in camera space (x, y) at distance
-    m.userData = { x: (Math.random() - 0.5) * 150, y: 8 + Math.random() * 60, z: -90 - Math.random() * 30, ph: Math.random() * 6.28 };
+    m.userData = { x: (Math.random() - 0.5) * 150, y: 8 + Math.random() * 60, z: -90 - Math.random() * 30, ph: Math.random() * 6.28, s };
     starGroup.add(m);
     stars.push(m);
   }
@@ -140,10 +144,10 @@ export function createGarageWeather(ctx) {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  })(), transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  })(), transparent: true, depthWrite: false, depthTest: true, fog: false }));
   moon.scale.set(16, 16, 1);
-  moon.renderOrder = -1;
-  moon.userData = { x: 34, y: 46, z: -100, ph: 0 };
+  moon.renderOrder = 0;
+  moon.userData = { x: 34, y: 46, z: -100, ph: 0, s: 16 };
   starGroup.add(moon);
 
   const cloudBase = [];
@@ -162,13 +166,19 @@ export function createGarageWeather(ctx) {
   const _camDir = new THREE.Vector3();
   const _right = new THREE.Vector3();
   const _up = new THREE.Vector3();
+  const _starDir = new THREE.Vector3();
   function placeStars() {
     camera.getWorldDirection(_camDir);
     _right.crossVectors(_camDir, camera.up).normalize();
     _up.crossVectors(_right, _camDir).normalize();
     for (const m of starGroup.children) {
       const u = m.userData;
-      m.position.copy(camera.position).addScaledVector(_camDir, -u.z).addScaledVector(_right, u.x).addScaledVector(_up, u.y);
+      // same view direction as the old layout (x, y at distance -z), pushed out onto the sky dome
+      _starDir.copy(_camDir).multiplyScalar(-u.z).addScaledVector(_right, u.x).addScaledVector(_up, u.y);
+      const d = _starDir.length() || 1;
+      m.position.copy(camera.position).addScaledVector(_starDir, STAR_DOME_R / d);
+      const k = STAR_DOME_R / d;
+      m.scale.set(u.s * k, u.s * k, 1);
       const tw = 0.65 + 0.35 * Math.sin(clock * 2.4 + u.ph);
       m.material.opacity = tw;
     }
@@ -445,8 +455,9 @@ export function createGarageWeather(ctx) {
     if (W.wipers && W.wipers.visible && W.armL && W.armR) {
       W.wiperPhase += dt * 2.6;
       const s = 0.5 - 0.5 * Math.cos(W.wiperPhase); // 0..1 smooth
-      W.armL.rotation.z = WIPER_L[0] + (WIPER_L[1] - WIPER_L[0]) * s;
-      W.armR.rotation.z = WIPER_R[0] + (WIPER_R[1] - WIPER_R[0]) * s;
+      const a = WIPER_SWEEP[0] + (WIPER_SWEEP[1] - WIPER_SWEEP[0]) * s;
+      W.armL.rotation.z = a;
+      W.armR.rotation.z = a;
     }
     stepParticles(rain, dt);
     stepParticles(snow, dt);

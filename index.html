@@ -213,6 +213,28 @@
       opacity: 0.65; transform: scale(0.92);
       transition: transform 0.18s, opacity 0.18s, background 0.18s, border-color 0.18s;
     }
+    .wash-dot.current { border-color: #FFB703; box-shadow: 0 0 0 3px rgba(255,183,3,0.35); opacity: 1; }
+    #garage-step-dots {
+      position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 50%;
+      transform: translateX(-50%); z-index: 43; display: none; gap: 8px;
+      padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,0.94);
+      border: 3px solid #fff; box-shadow: 0 6px 18px rgba(15,23,42,0.16); pointer-events: none;
+    }
+    #garage-step-dots.show { display: flex; }
+    .step-dot {
+      width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center;
+      font-size: 18px; background: #EEF2F7; border: 2.5px solid #CBD5E1; opacity: 0.7;
+      transition: transform 0.18s, opacity 0.18s, background 0.18s, border-color 0.18s;
+    }
+    .step-dot.current { opacity: 1; transform: scale(1.14); border-color: #FFB703; background: #FFF4D6; box-shadow: 0 0 0 3px rgba(255,183,3,0.30); }
+    .step-dot.done { opacity: 1; border-color: #22C55E; background: #DCFCE7; }
+    @media (max-width: 680px) and (min-height: 441px) {
+      #garage-step-dots { top: calc(env(safe-area-inset-top, 0px) + 100px); }
+    }
+    @media (max-height: 440px) {
+      #garage-step-dots { top: 8px; padding: 4px 9px; gap: 6px; }
+      .step-dot { width: 28px; height: 28px; font-size: 15px; }
+    }
     .wash-dot.lit {
       background: #B8E7FF; border-color: #2A9FD6;
       opacity: 1; transform: scale(1.12);
@@ -1049,6 +1071,12 @@
   <div id="canvas-wrap"></div>
   <canvas id="paint-fx-canvas"></canvas>
   <div id="garage-hint-hand" aria-hidden="true">👆</div>
+  <div id="garage-step-dots" aria-label="Progress" data-kind="wash">
+    <span class="step-dot current" id="step-dot-1">🫧</span>
+    <span class="step-dot" id="step-dot-2">🫧</span>
+    <span class="step-dot" id="step-dot-3">🫧</span>
+    <span class="step-dot" id="step-dot-4">🫧</span>
+  </div>
   <button id="btn-garage-close" title="Go Drive!">▶️ DRIVE!</button>
   <div id="garage-top-nav" aria-label="Garage Modes">
     <div class="mode-switch-pill" role="tablist">
@@ -1170,6 +1198,7 @@
         <span class="wash-dot" id="wash-dot-1">🫧</span>
         <span class="wash-dot" id="wash-dot-2">🫧</span>
         <span class="wash-dot" id="wash-dot-3">🫧</span>
+        <span class="wash-dot" id="wash-dot-4">🫧</span>
       </div>
       <button id="btn-rinse-hose" class="big-action-pill hose"><img loading="lazy" decoding="async" src="art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
       <button id="btn-splash-mud" class="big-action-pill mud">🟤 Mud!</button>
@@ -1183,9 +1212,9 @@
           <div class="pump-meter-label"><span>🛞 Tire Air</span><span id="pump-pct-label">35%</span></div>
           <div class="pump-bar-track"><div class="pump-bar-fill" id="pump-bar-fill" style="width:35%"></div></div>
         </div>
-        <button id="btn-hold-pump" class="hold-pump-btn" title="Hold to Pump Tire">
+        <button id="btn-hold-pump" class="hold-pump-btn" title="Tap to Pump Tire">
           <img loading="lazy" decoding="async" src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
-          <span id="hold-pump-text">HOLD TO PUMP!</span>
+          <span id="hold-pump-text">PUMP!</span>
         </button>
         <button class="next-step-pill" data-jump-tab="fix">Next: Fix →</button>
       </div>
@@ -1392,6 +1421,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=55"></script>
+  <script type="module" src="src/game.js?v=56"></script>
 </body>
 </html>

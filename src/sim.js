@@ -38,7 +38,7 @@ export const DEFAULT_CONFIG = {
   tiltMaxDeg: 32.0,
   starCount: 10,
   starCollectRadius: 4.8,
-  redLightSec: 15,
+  redLightSec: 7,
   duckWalkSpeed: 0.20,
 };
 

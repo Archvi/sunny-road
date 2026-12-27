@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=55',
-  engineHigh: 'engine_loop.mp3?v=55',
+  engineLow:  'engine_idle.mp3?v=56',
+  engineHigh: 'engine_loop.mp3?v=56',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=55',
+  brake:   'brake.mp3?v=56',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -666,9 +666,30 @@ export function createAudio() {
 
   function speak() {}
 
+  // Friendly spoken cue (tyre counting, red-light countdown) via speechSynthesis when available.
+  // Never throws (headless Chrome, missing voices); returns true if speech was started.
+  function speakKid(text, { rate = 0.95, pitch = 1.25 } = {}) {
+    if (muted) return false;
+    try {
+      const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+      if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return false;
+      const u = new window.SpeechSynthesisUtterance(String(text));
+      u.rate = rate;
+      u.pitch = pitch;
+      u.volume = 1;
+      u.lang = 'en-US';
+      try { synth.cancel(); } catch {}
+      synth.speak(u);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     unlock,
     speak,
+    speakKid,
     setTheme,
     updateDriving,
     playHorn,

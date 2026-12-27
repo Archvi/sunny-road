@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=55';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=56';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=55';
-import { createAudio } from './audio.js?v=55';
+import { buildWorld, THEMES } from './worldBuilder.js?v=56';
+import { createAudio } from './audio.js?v=56';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -236,7 +236,240 @@ const washDots = [
   document.getElementById('wash-dot-1'),
   document.getElementById('wash-dot-2'),
   document.getElementById('wash-dot-3'),
+  document.getElementById('wash-dot-4'),
 ];
+const stepDots = [1, 2, 3, 4].map((i) => document.getElementById('step-dot-' + i));
+const stepDotsEl = document.getElementById('garage-step-dots');
+
+// === Garage Unit 1 (v56): 4-angle wash + 1-by-1 tyre pump ===
+const WASH_SIDES = ['front', 'left', 'back', 'right'];
+const WASH_SIDE_DONE_AT = 0.78; // auto-finish a side at ~78% scrubbed (no speck chasing)
+let washSide = 0;
+let washSideProg = [0, 0, 0, 0];
+let washAllDone = false;
+let washLockUntil = 0;          // ignore scrubs while the camera orbits to the next side
+let washSpinT = -1;             // >= 0 while the celebratory 360° sparkle spin plays
+const WASH_SPIN_DUR = 2.6;
+
+const TYRE_ORDER = ['fl', 'fr', 'rl', 'rr'];
+const PUMPS_PER_TYRE = 3;       // 2–3 quick pumps; 3 plump taps fill a tyre
+let tyreIdx = 0;
+let tyrePumps = [0, 0, 0, 0];
+let airAllDone = false;
+let airAdvanceAt = 0;
+let tyreBounce = [0, 0, 0, 0];
+let tyreBounceVel = [0, 0, 0, 0];
+let pumpStrokeT = 0;
+
+function kidSay(text, fallback) {
+  let spoken = false;
+  try { spoken = Boolean(audio.speakKid && audio.speakKid(text)); } catch { spoken = false; }
+  if (!spoken && fallback) { try { fallback(); } catch {} }
+  return spoken;
+}
+
+function resetAngleWash() {
+  washSide = 0;
+  washSideProg = [0, 0, 0, 0];
+  washAllDone = false;
+  washLockUntil = 0;
+  washSpinT = -1;
+  washScrub = 0;
+}
+
+function washSideOfSplatter(m) {
+  const x = m.position.x, z = m.position.z;
+  if (Math.abs(x) > 0.7) return (x < 0) === (leftSideSign() < 0) ? 'left' : 'right';
+  return z > 0.6 ? 'back' : 'front';
+}
+
+function leftSideSign() {
+  const fl = playerRig.wheels && playerRig.wheels.fl;
+  return fl && fl.position.x > 0.05 ? 1 : -1;
+}
+
+// Per-side mud: finished sides are spotless; the active side fades as it is scrubbed.
+function applyAngleWashDirt() {
+  if (!garageOpen || activeGarageTab !== 'wash' || !playerRig.mudSplatters) return;
+  if (washAllDone) return;
+  for (const m of playerRig.mudSplatters.children) {
+    if (!m.visible) continue;
+    const i = WASH_SIDES.indexOf(washSideOfSplatter(m));
+    if (washSideProg[i] >= 1) { m.visible = false; continue; }
+    const remain = 1 - washSideProg[i] / WASH_SIDE_DONE_AT;
+    m.scale.multiplyScalar(0.35 + 0.65 * Math.max(0, remain));
+  }
+}
+
+function syncStepDots(kind) {
+  if (!stepDotsEl) return;
+  const show = garageOpen && (kind === 'wash' || kind === 'air');
+  stepDotsEl.classList.toggle('show', show);
+  stepDotsEl.dataset.kind = kind;
+  if (!show) return;
+  stepDots.forEach((d, i) => {
+    if (!d) return;
+    let done, cur;
+    if (kind === 'wash') {
+      done = washAllDone || washSideProg[i] >= 1;
+      cur = !washAllDone && i === washSide;
+    } else {
+      done = airAllDone || tyrePumps[i] >= PUMPS_PER_TYRE;
+      cur = !airAllDone && i === tyreIdx;
+    }
+    d.classList.toggle('done', done);
+    d.classList.toggle('current', cur);
+    d.textContent = kind === 'wash' ? (done ? '✨' : '🫧') : (done ? '✅' : '🛞');
+  });
+}
+
+function celebrateWashSide(x, y) {
+  audio.playFairyChime();
+  spawnBubbles(x, y, 26);
+  spawnSplatter(x, y, 0x4CC9F0, 14);
+  spawnSplatter(x, y, 0xFFF7AE, 10);
+  hopCar(0.22);
+}
+
+function finishAngleWash() {
+  washAllDone = true;
+  washScrub = 1;
+  setPlayerDirt(sim, 0);
+  setCarDirt(playerRig, 0, currentTheme);
+  washSpinT = 0;
+  audio.playStarChime(6);
+  audio.playLapChime();
+  const cx = window.innerWidth * 0.5;
+  const cy = window.innerHeight * 0.40;
+  spawnBubbles(cx, cy, 36);
+  [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => spawnSplatter(cx, cy, c, 7));
+  hopCar(0.4);
+  markCheckup('wash');
+  recordSkill('Sequencing & Care (Car Wash)');
+  hideHintHand();
+  updateWashUI();
+}
+
+function addSideScrub(amount, x, y) {
+  if (washAllDone) return;
+  const now = performance.now();
+  if (now < washLockUntil) return;
+  washSideProg[washSide] = Math.min(1, washSideProg[washSide] + amount);
+  washScrub = washSideProg.reduce((a, b) => a + Math.min(1, b / WASH_SIDE_DONE_AT), 0) / 4;
+  setPlayerDirt(sim, Math.max(0.12, sim.player.dirt - amount * 0.3));
+  setCarDirt(playerRig, sim.player.dirt, currentTheme);
+  if (washSideProg[washSide] >= WASH_SIDE_DONE_AT) {
+    washSideProg[washSide] = 1;
+    celebrateWashSide(x, y);
+    const next = washSideProg.findIndex((v) => v < 1);
+    if (next === -1) {
+      finishAngleWash();
+      return;
+    }
+    washSide = next;
+    washLockUntil = now + 850;
+  }
+  updateWashUI();
+}
+
+function resetTyrePump() {
+  tyreIdx = 0;
+  tyrePumps = [0, 0, 0, 0];
+  airAllDone = false;
+  airAdvanceAt = 0;
+  tyreBounce = [0, 0, 0, 0];
+  tyreBounceVel = [0, 0, 0, 0];
+  tireAirPct = 0;
+}
+
+function syncTyrePumpUI() {
+  const frac = airAllDone ? 1 : tyrePumps[tyreIdx] / PUMPS_PER_TYRE;
+  tireAirPct = frac;
+  const pct = Math.round(frac * 100);
+  if (pumpPctLabel) pumpPctLabel.textContent = airAllDone ? '4/4' : (Math.min(4, tyreIdx + 1) + '/4');
+  if (pumpBarFill) pumpBarFill.style.width = pct + '%';
+  if (holdPumpText) holdPumpText.textContent = airAllDone ? '✅ ALL PUMPED!' : 'PUMP!';
+  syncStepDots('air');
+}
+
+function pumpActiveTyre(x, y) {
+  const cx = x ?? window.innerWidth * 0.5;
+  const cy = y ?? window.innerHeight * 0.45;
+  if (airAllDone) {
+    resetTyrePump();
+    audio.playPopStamp(0.9);
+    syncTyrePumpUI();
+    return;
+  }
+  if (airAdvanceAt) return;
+  const i = tyreIdx;
+  tyrePumps[i] = Math.min(PUMPS_PER_TYRE, tyrePumps[i] + 1);
+  pumpStrokeT = 0.24;
+  tyreBounceVel[i] += 3.2;
+  audio.playBubblePop(tyrePumps[i] / PUMPS_PER_TYRE);
+  spawnBubbles(cx, cy, 6);
+  if (tyrePumps[i] >= PUMPS_PER_TYRE) {
+    tyreBounceVel[i] += 4.5;
+    const n = i + 1;
+    audio.playStarChime(n + 2); // Ding!
+    kidSay(n + '!', () => audio.playFairyChime());
+    spawnSplatter(cx, cy, 0x22C55E, 14);
+    airAdvanceAt = performance.now() + 950;
+  }
+  syncTyrePumpUI();
+}
+
+function updateTyrePumpSequence() {
+  if (!airAdvanceAt || performance.now() < airAdvanceAt) return;
+  airAdvanceAt = 0;
+  if (tyreIdx < 3) {
+    tyreIdx += 1;
+  } else {
+    airAllDone = true;
+    hopCar(0.46);
+    audio.playLapChime();
+    const cx = window.innerWidth * 0.5;
+    const cy = window.innerHeight * 0.38;
+    [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => spawnSplatter(cx, cy, c, 7));
+    markCheckup('air');
+    recordSkill('Car Checkup (Tire Pump)');
+    const pill = document.getElementById('step-pill-air');
+    if (pill) pill.classList.add('done');
+  }
+  syncTyrePumpUI();
+}
+
+// Per-tyre squash: unpumped tyres look low/squished in the Air tab and plump up as they are pumped.
+function applyTyreAirVisuals(dt) {
+  const inAir = garageOpen && activeGarageTab === 'air';
+  const baseS = playerRig.wheelScaleBase ?? 1.0;
+  for (let i = 0; i < 4; i++) {
+    tyreBounce[i] += tyreBounceVel[i] * dt * 9;
+    tyreBounceVel[i] -= tyreBounce[i] * dt * 42;
+    tyreBounceVel[i] *= Math.exp(-8 * dt);
+    if (Math.abs(tyreBounce[i]) < 0.002 && Math.abs(tyreBounceVel[i]) < 0.002) { tyreBounce[i] = 0; tyreBounceVel[i] = 0; }
+  }
+  if (!inAir) {
+    if (playerRig._tyreAirVisual) {
+      for (const w of Object.values(playerRig.wheels)) if (w) w.scale.setScalar(baseS);
+      playerRig._tyreAirVisual = false;
+    }
+    return;
+  }
+  playerRig._tyreAirVisual = true;
+  TYRE_ORDER.forEach((k, i) => {
+    const w = playerRig.wheels && playerRig.wheels[k];
+    if (!w) return;
+    const fill = airAllDone ? 1 : tyrePumps[i] / PUMPS_PER_TYRE;
+    const low = (1 - fill) * 0.34;
+    const b = tyreBounce[i];
+    w.scale.set(
+      baseS * (1 + low * 0.16 + b * 0.10),
+      baseS * (1 - low + b * 0.16),
+      baseS * (1 + low * 0.16 + b * 0.10),
+    );
+  });
+}
 
 function hideHintHand() {
   clearTimeout(hintTimer);
@@ -247,7 +480,7 @@ function scheduleHintHand() {
   hideHintHand();
   if (!garageOpen) return;
   const needsSwipe =
-    (activeGarageTab === 'wash' && (sim.player.dirt > 0.08 || washScrub < 0.95)) ||
+    (activeGarageTab === 'wash' && !washAllDone) ||
     (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint');
   if (!needsSwipe) return;
   hintTimer = setTimeout(() => {
@@ -256,9 +489,14 @@ function scheduleHintHand() {
 }
 
 function updateWashUI() {
-  const litCount = washScrub >= 0.95 ? 3 : washScrub >= 0.6 ? 2 : washScrub >= 0.25 ? 1 : 0;
-  washDots.forEach((d, i) => { if (d) d.classList.toggle('lit', i < litCount); });
-  if (btnRinseHose) btnRinseHose.classList.toggle('ready', washScrub >= 0.9 || sim.player.dirt > 0.08);
+  washDots.forEach((d, i) => {
+    if (!d) return;
+    const done = washAllDone || washSideProg[i] >= 1;
+    d.classList.toggle('lit', done);
+    d.classList.toggle('current', !washAllDone && i === washSide);
+  });
+  if (btnRinseHose) btnRinseHose.classList.toggle('ready', !washAllDone);
+  syncStepDots(activeGarageTab);
 }
 
 const CHECKUP_TABS = new Set(['wash', 'air', 'fix']);
@@ -390,13 +628,13 @@ function setGarageTab(tab) {
       setPlayerDirt(sim, 0.65);
       setCarDirt(playerRig, sim.player.dirt, currentTheme);
     }
-    washScrub = 0;
+    resetAngleWash();
     activeMiniGame = { type: 'wash', progress: 0 };
     updateWashUI();
   } else if (tab === 'air') {
     activeMiniGame = null;
-    if (tireAirPct >= 1) tireAirPct = 0.35;
-    syncTirePumpUI();
+    resetTyrePump();
+    syncTyrePumpUI();
   } else if (tab === 'fix') {
     activeMiniGame = null;
     if (engineFixBeat === 'done') {
@@ -408,6 +646,7 @@ function setGarageTab(tab) {
     activeMiniGame = null;
   }
   isHoldingPump = false;
+  syncStepDots(tab);
   scheduleHintHand();
 }
 
@@ -433,23 +672,15 @@ document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
   });
 });
 if (btnHoldPump) {
-  const startPump = (e) => {
+  btnHoldPump.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     audio.unlock();
-    if (tireAirPct >= 1) tireAirPct = 0.35;
-    isHoldingPump = true;
     btnHoldPump.classList.add('pumping');
-    wheelSquashVel = -2.2;
-    audio.playBubblePop(tireAirPct);
-    syncTirePumpUI();
-  };
-  const stopPump = () => {
-    isHoldingPump = false;
-    btnHoldPump.classList.remove('pumping');
-  };
-  btnHoldPump.addEventListener('pointerdown', startPump);
-  window.addEventListener('pointerup', stopPump);
-  window.addEventListener('pointercancel', stopPump);
+    pumpActiveTyre();
+  });
+  const unpump = () => btnHoldPump.classList.remove('pumping');
+  window.addEventListener('pointerup', unpump);
+  window.addEventListener('pointercancel', unpump);
 }
 if (btnFixAction) {
   btnFixAction.addEventListener('click', () => {
@@ -471,6 +702,26 @@ if (btnSolarChargeQuick) {
   });
 }
 
+// Spoken red-light countdown: last 5 seconds "5" ... "1", then "GO!" when it turns green.
+let redCdLastSpoken = null;
+let redCdLightId = null;
+function updateRedLightCountdown() {
+  const lights = sim.roadEncounters && sim.roadEncounters.lights;
+  if (!lights) return;
+  const lt = lights.find((l) => l.color === 'red' || l.color === 'yellow');
+  if (!lt) { redCdLastSpoken = null; redCdLightId = null; return; }
+  if (garageOpen || charSelectActive) return;
+  if (redCdLightId !== lt.id) { redCdLightId = lt.id; redCdLastSpoken = null; }
+  if (lt.color !== 'red') return;
+  const stopped = (sim.player.speed || 0) < 1.5;
+  if (!stopped) return;
+  const n = Math.ceil(lt.timer);
+  if (n >= 1 && n <= 5 && n !== redCdLastSpoken) {
+    redCdLastSpoken = n;
+    kidSay(String(n), () => audio.playPopStamp && audio.playPopStamp(1.0 + (5 - n) * 0.08));
+  }
+}
+
 function setGarageOpen(open) {
   garageOpen = open;
   garageDrawer.classList.toggle('open', open);
@@ -483,6 +734,7 @@ function setGarageOpen(open) {
     isSpinningCar = false;
     closeHoodTray();
     hideHintHand();
+    if (stepDotsEl) stepDotsEl.classList.remove('show');
     if (startOverlay.classList.contains('hidden')) gameStarted = true;
   } else {
     setGarageTab(sim.player.dirt >= 0.25 ? 'wash' : activeGarageTab);
@@ -607,20 +859,14 @@ if (btnRinseHose) {
   btnRinseHose.addEventListener('click', () => {
     audio.unlock();
     hideHintHand();
-    setPlayerDirt(sim, 0);
-    setCarDirt(playerRig, 0, currentTheme);
-    washScrub = 1;
-    updateWashUI();
-    audio.playFairyChime();
-    audio.playStarChime(6);
-    hopCar(0.34);
-    const cx = window.innerWidth * 0.5;
-    const cy = window.innerHeight * 0.42;
-    spawnBubbles(cx, cy, 24);
-    spawnSplatter(cx, cy, 0x4CC9F0, 22);
-    spawnSplatter(cx, cy, 0xFFF7AE, 14);
-    markCheckup('wash');
-    recordSkill('Sequencing & Care (Car Wash)');
+    if (washAllDone) {
+      audio.playFairyChime();
+      spawnBubbles(window.innerWidth * 0.5, window.innerHeight * 0.42, 18);
+      return;
+    }
+    // Rinse finishes the current side and glides on to the next angle.
+    washLockUntil = 0;
+    addSideScrub(1, window.innerWidth * 0.5, window.innerHeight * 0.42);
   });
 }
 
@@ -629,7 +875,10 @@ if (btnSplashMud) {
     audio.unlock();
     setPlayerDirt(sim, 0.92);
     setCarDirt(playerRig, sim.player.dirt, currentTheme);
-    washScrub = 0;
+    resetAngleWash();
+    if (activeGarageTab !== 'wash') setGarageTab('wash');
+    setPlayerDirt(sim, 0.92);
+    setCarDirt(playerRig, sim.player.dirt, currentTheme);
     activeMiniGame = { type: 'wash', progress: 0 };
     updateWashUI();
     audio.playPopStamp(0.8);
@@ -763,13 +1012,10 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     isRubbingCar = true;
     lastRubX = e.clientX;
     lastRubY = e.clientY;
-    washScrub = Math.min(1, washScrub + 0.30);
-    setPlayerDirt(sim, Math.max(0.06, sim.player.dirt - 0.24));
-    setCarDirt(playerRig, sim.player.dirt, currentTheme);
     spawnBubbles(e.clientX, e.clientY, 10);
-    audio.playBubblePop(washScrub);
+    audio.playBubblePop(washSideProg[washSide]);
     hopCar(0.14);
-    updateWashUI();
+    addSideScrub(0.30, e.clientX, e.clientY);
     return;
   }
 
@@ -787,12 +1033,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 
   if (activeGarageTab === 'air') {
-    if (tireAirPct >= 1) tireAirPct = 0.35;
-    isHoldingPump = true;
-    wheelSquashVel = -2.2;
-    audio.playBubblePop(tireAirPct);
-    spawnBubbles(e.clientX, e.clientY, 5);
-    syncTirePumpUI();
+    pumpActiveTyre(e.clientX, e.clientY);
     return;
   }
   if (activeGarageTab === 'fix') {
@@ -826,12 +1067,9 @@ window.addEventListener('pointermove', (e) => {
   const now = performance.now();
 
   if (activeGarageTab === 'wash') {
-    washScrub = Math.min(1, washScrub + Math.min(0.22, dist / 240));
-    setPlayerDirt(sim, Math.max(0.05, sim.player.dirt - Math.min(0.18, dist / 300)));
-    setCarDirt(playerRig, sim.player.dirt, currentTheme);
     spawnBubbles(e.clientX, e.clientY, 6);
-    if (now - lastStrokeSfx > 110) { audio.playBubblePop(washScrub); hopCar(0.10); lastStrokeSfx = now; }
-    updateWashUI();
+    if (now - lastStrokeSfx > 110) { audio.playBubblePop(washSideProg[washSide]); hopCar(0.10); lastStrokeSfx = now; }
+    addSideScrub(Math.min(0.22, dist / 240), e.clientX, e.clientY);
   } else if (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint') {
     activeMiniGame.progress = Math.min(1, activeMiniGame.progress + Math.min(0.26, dist / 220));
     setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
@@ -1952,6 +2190,8 @@ function animate(now) {
       showRoadEvent('🔴 Red Light — Stop!', 'red');
       audio.playPop?.();
     } else if (ev.type === 'traffic_green') {
+      if (redCdLastSpoken !== null) kidSay('GO!');
+      redCdLastSpoken = null;
       starCountEl.textContent = `${ev.count} / 10`;
       audio.playStarChime(ev.count);
       showRoadEvent('🟢 Green Light — GO! +1 ⭐', 'green');
@@ -2050,6 +2290,7 @@ function animate(now) {
 
   playerRig.hideHoodMud = Boolean(garageOpen && activeGarageTab === 'air');
   setCarDirt(playerRig, sim.player.dirt, currentTheme);
+  applyAngleWashDirt();
   btnGarage.classList.toggle('muddy-cue', !garageOpen && sim.player.dirt >= 0.45);
 
   // Sync 3D Toy Air Pump visibility, wheel anchor, T-handle plunge, and live pressure dial
@@ -2059,38 +2300,30 @@ function animate(now) {
   const showAirPump = Boolean(garageOpen && activeGarageTab === 'air');
   airPumpRig.root.visible = showAirPump;
   if (showAirPump) {
-    const wx = Math.abs(playerRig.wheels?.fr?.position?.x || 0) > 0.2 ? playerRig.wheels.fr.position.x : 0.845;
-    const wz = Math.abs(playerRig.wheels?.fr?.position?.z || 0) > 0.2 ? playerRig.wheels.fr.position.z : -0.95;
+    const tw = playerRig.wheels && playerRig.wheels[TYRE_ORDER[tyreIdx]];
+    const wx = tw ? tw.position.x : 0.845;
+    const wz = tw ? tw.position.z : -0.95;
     airPumpRig.root.position.set(wx, 0, wz);
+    airPumpRig.root.rotation.y = wx < 0 ? Math.PI : 0;
+    pumpStrokeT = Math.max(0, pumpStrokeT - dt);
     if (airPumpRig.handle) {
-      const targetHandleY = (isHoldingPump && tireAirPct < 1)
-        ? (0.59 - 0.20 * Math.abs(Math.sin(sim.time * 9)))
-        : 0.59;
+      const targetHandleY = pumpStrokeT > 0 ? 0.39 : 0.59;
       airPumpRig.handle.position.y += (targetHandleY - airPumpRig.handle.position.y) * Math.min(1, dt * 18);
     }
     if (airPumpRig.needle) {
       airPumpRig.needle.rotation.x = 1.7 - Math.max(0, Math.min(1, tireAirPct)) * 3.3;
     }
   }
-  if (garageOpen && activeGarageTab === 'air' && isHoldingPump && tireAirPct < 1) {
-    tireAirPct = Math.min(1, tireAirPct + dt * 0.58);
-    pumpPulseAccum += dt;
-    if (pumpPulseAccum >= 0.18) {
-      pumpPulseAccum = 0;
-      wheelSquashVel = -1.8;
-      audio.playBubblePop(tireAirPct);
-    }
-    syncTirePumpUI();
-    if (tireAirPct >= 1) {
-      isHoldingPump = false;
-      if (btnHoldPump) btnHoldPump.classList.remove('pumping');
-      audio.playStarChime(5);
-      hopCar(0.32);
-      spawnSplatter(window.innerWidth * 0.5, window.innerHeight * 0.42, 0x22C55E, 18);
-      markCheckup('air');
-      recordSkill('Car Checkup (Tire Pump)');
+  if (garageOpen && activeGarageTab === 'air') updateTyrePumpSequence();
+  applyTyreAirVisuals(dt);
+  if (washSpinT >= 0) {
+    washSpinT += dt;
+    if (washSpinT >= WASH_SPIN_DUR) washSpinT = -1;
+    else if (Math.random() < dt * 14) {
+      spawnBubbles(window.innerWidth * (0.3 + Math.random() * 0.4), window.innerHeight * (0.25 + Math.random() * 0.3), 3);
     }
   }
+  updateRedLightCountdown();
 
   const hoodShouldOpen = garageOpen && activeGarageTab === 'fix' && engineFixBeat !== 'done';
   updateCarHoodAndEngine(playerRig, {
@@ -2294,14 +2527,39 @@ function animate(now) {
     const rx = Math.cos(sim.player.heading);
     const rz = -Math.sin(sim.player.heading);
 
-    if (activeGarageTab === 'air') {
-      const wx = Math.abs(playerRig.wheels?.fr?.position?.x || 0) > 0.2 ? playerRig.wheels.fr.position.x : 0.845;
-      const wz = Math.abs(playerRig.wheels?.fr?.position?.z || 0) > 0.2 ? playerRig.wheels.fr.position.z : -0.95;
+    if (activeGarageTab === 'air' && !airAllDone) {
+      const tw = playerRig.wheels && playerRig.wheels[TYRE_ORDER[tyreIdx]];
+      const wx = tw ? tw.position.x : 0.845;
+      const wz = tw ? tw.position.z : -0.95;
       const wp = _tmpWheelPos.set(wx, 0.36, wz);
       playerRig.root.localToWorld(wp);
-      const dist = isLandMobile ? 2.35 : 2.75;
-      desiredCam.set(wp.x + rx * dist + fx * 0.85, wp.y + 0.56, wp.z + rz * dist + fz * 0.85);
-      desiredLook.set(wp.x + rx * 0.25 + fx * 0.22, wp.y + 0.04, wp.z + rz * 0.25 + fz * 0.22);
+      const dist = isLandMobile ? 2.35 : (w <= 680 ? 6.2 : 2.75);
+      const sideSign = wx < 0 ? -1 : 1;
+      const endSign = wz < 0 ? -1 : 1;
+      desiredCam.set(wp.x + rx * sideSign * dist + fx * endSign * 0.85, wp.y + 0.56, wp.z + rz * sideSign * dist + fz * endSign * 0.85);
+      const lookOut = w <= 680 && !isLandMobile ? 0.55 : 0.25;
+      desiredLook.set(wp.x + rx * sideSign * lookOut + fx * endSign * 0.22, wp.y + 0.04, wp.z + rz * sideSign * lookOut + fz * endSign * 0.22);
+    } else if (activeGarageTab === 'wash' && !washAllDone) {
+      // 4-angle wash: Front -> Left -> Back -> Right, smooth orbit to the active side
+      const leftOff = leftSideSign() < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      const sideOff = [0, leftOff, Math.PI, -leftOff][washSide];
+      const orbit = sim.player.heading + sideOff;
+      const camDist = w <= 680 ? 6.6 : (isLandMobile ? 6.2 : 5.4);
+      const camY = isLandMobile ? 2.05 : 2.2;
+      desiredCam.set(
+        sim.player.x - Math.sin(orbit) * camDist,
+        camY,
+        sim.player.z - Math.cos(orbit) * camDist
+      );
+      desiredLook.set(sim.player.x, 0.8, sim.player.z);
+    } else if (activeGarageTab === 'wash' && washAllDone) {
+      // Celebratory 360 sparkle refresh turntable spin, then settle on the hero 3/4 view
+      const t = washSpinT >= 0 ? Math.min(1, washSpinT / WASH_SPIN_DUR) : 1;
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const orbit = sim.player.heading - 0.68 + ease * Math.PI * 2;
+      const camDist = w <= 680 ? 7.4 : (isLandMobile ? 7.0 : 5.8);
+      desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, isLandMobile ? 2.25 : 2.35, sim.player.z - Math.cos(orbit) * camDist);
+      desiredLook.set(sim.player.x, 0.88, sim.player.z);
     } else if (activeGarageTab === 'fix' && engineFixBeat !== 'done') {
       const bp = _tmpBayPos;
       if (playerRig.engineBayAnchor) {
@@ -2405,3 +2663,4 @@ window.addEventListener('resize', () => {
 });
 
 requestAnimationFrame(animate);
+window.__garageQA = () => ({ tab: activeGarageTab, open: garageOpen, washSide, washSideProg: [...washSideProg], washAllDone, washSpinT, tyreIdx, tyrePumps: [...tyrePumps], airAllDone, dirt: sim.player.dirt, cam: camera.position.toArray().map((v) => +v.toFixed(2)), wheels: Object.fromEntries(Object.entries(playerRig.wheels || {}).map(([k, w]) => [k, w ? [+w.position.x.toFixed(2), +w.position.z.toFixed(2), +w.scale.y.toFixed(2)] : null])), redLightSec: sim.cfg.redLightSec, lights: (sim.roadEncounters?.lights || []).map((l) => ({ color: l.color, timer: +l.timer.toFixed(2) })), speed: +sim.player.speed.toFixed(2) });

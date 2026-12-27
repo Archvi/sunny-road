@@ -1265,6 +1265,47 @@
       .sticker-pick-btn { width: 54px; height: 54px; }
       .sticker-pick-btn img { width: 44px; height: 44px; }
     }
+
+    /* === v62 Wave 2D: Weather & Gear Prep (Style > 🌦️) === */
+    .style-subtab-bar { flex-wrap: nowrap; max-width: calc(100vw - 12px); box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+    .style-subtab-bar::-webkit-scrollbar { display: none; }
+    .style-pill-btn { flex: 0 0 auto; white-space: nowrap; }
+    .garage-subtray[data-panel="weather"] { gap: 12px; padding: 12px 16px; flex-wrap: nowrap; }
+    .weather-pick-btn {
+      width: 78px; height: 78px; border-radius: 26px; border: 4px solid #fff; padding: 0;
+      display: grid; place-items: center; cursor: pointer; position: relative;
+      box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 10px 20px rgba(15,23,42,0.18), inset 0 4px 0 rgba(255,255,255,0.45);
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .weather-pick-btn::before {
+      content: ''; position: absolute; left: 12%; right: 12%; top: 7%; height: 30%;
+      border-radius: 999px; background: linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0));
+      pointer-events: none;
+    }
+    .weather-pick-btn .weather-ico { font-size: 42px; line-height: 1; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0,0,0,0.14)); position: relative; }
+    .weather-pick-btn.weather-sunny { background: linear-gradient(180deg, #FFF1A6 0%, #FFD54A 55%, #FFB300 100%); }
+    .weather-pick-btn.weather-rain { background: linear-gradient(180deg, #A6E3FF 0%, #4FC3F7 55%, #1E88E5 100%); }
+    .weather-pick-btn.weather-night { background: linear-gradient(180deg, #8E86D8 0%, #5E57B0 55%, #3F3A8C 100%); }
+    .weather-pick-btn.weather-snow { background: linear-gradient(180deg, #F4FBFF 0%, #D6EEFF 55%, #A9D8F5 100%); }
+    .weather-pick-btn:active { transform: scale(0.92) translateY(3px); }
+    .weather-pick-btn.active {
+      box-shadow: 0 0 0 5px #FFC928, 0 0 0 9px #FFF3B0, 0 7px 0 rgba(15,23,42,0.16), 0 12px 24px rgba(255,190,40,0.45), inset 0 4px 0 rgba(255,255,255,0.45);
+      transform: scale(1.06);
+    }
+    body.garage-open.garage-weather-tab #btn-paint-rotate { display: flex; }
+    @media (max-width: 480px) {
+      .style-subtab-bar { gap: 3px; padding: 4px 5px; }
+      body.garage-mode-style .style-pill-btn { padding: 7px 6px; font-size: 12px; }
+      .garage-subtray[data-panel="weather"] { gap: 9px; padding: 11px 10px; }
+      .weather-pick-btn { width: 72px; height: 72px; border-radius: 22px; }
+      .weather-pick-btn .weather-ico { font-size: 38px; }
+    }
+    @media (max-height: 440px) {
+      .garage-subtray[data-panel="weather"] { gap: 12px; padding: 7px 14px; }
+      .weather-pick-btn { width: 60px; height: 60px; border-radius: 20px; }
+      .weather-pick-btn .weather-ico { font-size: 32px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -1565,6 +1606,14 @@
       <button class="horn-pick-btn horn-yawn" data-horn="yawn" aria-label="Sleepy Yawn" title="Sleepy Yawn"><span class="horn-ico">😴</span></button>
     </div>
 
+    <!-- Style Sub-Tab (v62 Wave 2D): Weather & Gear Prep — 4 zero-text weather tiles -->
+    <div class="garage-subtray" data-panel="weather" role="group" aria-label="Weather">
+      <button class="weather-pick-btn weather-sunny active" data-weather="sunny" aria-label="Sunny" title="Sunny"><span class="weather-ico">☀️</span></button>
+      <button class="weather-pick-btn weather-rain" data-weather="rain" aria-label="Rain" title="Rain"><span class="weather-ico">🌧️</span></button>
+      <button class="weather-pick-btn weather-night" data-weather="night" aria-label="Night" title="Night"><span class="weather-ico">🌙</span></button>
+      <button class="weather-pick-btn weather-snow" data-weather="snow" aria-label="Snow" title="Snow"><span class="weather-ico">❄️</span></button>
+    </div>
+
     <!-- Style Mode Sub-Tab Switcher -->
     <div class="style-subtab-bar" role="tablist" aria-label="Style Categories">
       <button class="style-pill-btn active" data-tab="paint">🎨 Paint</button>
@@ -1573,6 +1622,7 @@
       <button class="style-pill-btn" data-tab="worlds">🌍 World</button>
       <button class="style-pill-btn" data-tab="horn" aria-label="Horn Sounds" title="Horn">🎺</button>
       <button class="style-pill-btn" data-tab="stickers" aria-label="Stickers" title="Stickers">⭐</button>
+      <button class="style-pill-btn" data-tab="weather" aria-label="Weather" title="Weather">🌦️</button>
     </div>
 
     <!-- Main 5-Icon Bottom Dock -->
@@ -1676,6 +1726,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=61"></script>
+  <script type="module" src="src/game.js?v=62"></script>
 </body>
 </html>

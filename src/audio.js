@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=51',
-  engineHigh: 'engine_loop.mp3?v=51',
+  engineLow:  'engine_idle.mp3?v=52',
+  engineHigh: 'engine_loop.mp3?v=52',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=51',
+  brake:   'brake.mp3?v=52',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -44,13 +44,15 @@ export function createAudio() {
     6: [0, 2.8, 5.4, 8.2, 11.4, 15.4, 20.0],
     8: [0, 2.6, 5.1, 7.6, 10.1, 12.6, 15.0, 17.2, 20.0],
   };
-  const ENGINE_TUNING_DEFAULTS = { engineGain: 1.0, highRateMin: 0.65, highRateMax: 1.55, shiftCutMs: 130, popGain: 0.22, gearCount: 5 };
+  const ENGINE_TUNING_DEFAULTS = { engineGain: 1.0, highRateMin: 0.80, highRateMax: 1.40, shiftCutMs: 0, popGain: 0.08, gearCount: 5 };
   const ENGINE_TUNING_RANGES = { engineGain: [0.2, 2.0], highRateMin: [0.4, 1.0], highRateMax: [1.0, 2.4], shiftCutMs: [0, 250], popGain: [0, 0.6] };
   const engineTuning = { ...ENGINE_TUNING_DEFAULTS };
   let GEAR_BOUNDS = GEAR_TABLES[engineTuning.gearCount];
   let lastHighRate = engineTuning.highRateMin;
   let lastSpeed = 0;
   let launchTestStart = -1;
+  let lastUpdateTime = 0;
+  let resumeHooksInstalled = false;
   let currentGear = 1;
   let smoothedRpm = 950;
   let shiftDipUntil = 0;
@@ -78,6 +80,26 @@ export function createAudio() {
   let revBoostUntil = 0;
   let wasAirborne = false;
 
+  function resumeAudio() {
+    if (!ctx || muted) return;
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
+  function installResumeHooks() {
+    if (resumeHooksInstalled || typeof document === 'undefined' || typeof window === 'undefined') return;
+    resumeHooksInstalled = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') resumeAudio();
+    });
+    window.addEventListener('pageshow', resumeAudio);
+    window.addEventListener('focus', resumeAudio);
+    // iOS Safari may refuse resume() outside a user gesture after backgrounding
+    window.addEventListener('pointerdown', resumeAudio, { capture: true, passive: true });
+    window.addEventListener('touchend', resumeAudio, { capture: true, passive: true });
+  }
+
   function ensureContext() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -87,9 +109,15 @@ export function createAudio() {
       masterGain.gain.value = muted ? 0 : 0.92;
       masterGain.connect(ctx.destination);
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
       ctx.resume().catch(() => {});
     }
+    if (!ctx.onstatechange) {
+      ctx.onstatechange = () => {
+        if (document.visibilityState === 'visible') resumeAudio();
+      };
+    }
+    installResumeHooks();
     // iOS Safari requires a synchronous 1-sample start inside a user gesture to unlock Web Audio reliably
     if (!iosUnlocked && ctx) {
       try {
@@ -235,8 +263,6 @@ export function createAudio() {
       const lowBuf = buffers.get('engineLow');
       sportLowSrc.buffer = lowBuf;
       sportLowSrc.loop = true;
-      sportLowSrc.loopStart = 0.04;
-      sportLowSrc.loopEnd = Math.max(0.2, lowBuf.duration - 0.04);
       sportLowSrc.playbackRate.value = 0.90;
       sportLowSrc.connect(sportLowFilter).connect(sportLowGain).connect(masterGain);
       sportLowSrc.start();
@@ -248,8 +274,6 @@ export function createAudio() {
       const highBuf = buffers.get('engineHigh');
       sportHighSrc.buffer = highBuf;
       sportHighSrc.loop = true;
-      sportHighSrc.loopStart = 0.04;
-      sportHighSrc.loopEnd = Math.max(0.2, highBuf.duration - 0.04);
       sportHighSrc.playbackRate.value = 0.78;
       sportHighSrc.connect(sportHighGain).connect(masterGain);
       sportHighSrc.start();
@@ -402,34 +426,34 @@ export function createAudio() {
       }
       currentGear = nextGear;
     }
-    const gMin = GEAR_BOUNDS[currentGear - 1];
-    const gMax = GEAR_BOUNDS[currentGear];
-    const inGearFrac = Math.max(0, Math.min(1, (absSpeed - gMin) / Math.max(0.5, gMax - gMin)));
-    const blipRpm = now < downshiftBlipUntil ? 950 : 0;
-    const shifting = now < shiftDipUntil;
-    const shiftCut = shifting ? 0.14 : 1.0;
-    const gainTau = shifting ? 0.015 : 0.045;
+    const dtAudio = lastUpdateTime > 0 ? Math.max(0.001, Math.min(0.1, now - lastUpdateTime)) : 0.016;
+    lastUpdateTime = now;
+    const blipRpm = now < downshiftBlipUntil ? 450 : 0;
+    const shifting = engineTuning.shiftCutMs > 0 && now < shiftDipUntil;
+    const shiftCut = shifting ? 0.70 : 1.0;
+    const gainTau = shifting ? 0.015 : 0.03;
 
+    // Continuous speed-driven RPM curve so the reference sports rev loop sweeps smoothly without sawtooth dropouts
+    const speedNorm = Math.max(0, Math.min(1, absSpeed / 18.0));
     const targetRpm = absSpeed < 0.25
       ? (950 + thr * 1450 + revBoost * 2400)
-      : (2950 + (currentGear - 1) * 140 + inGearFrac * 4750 + thr * 420 + revBoost * 1600 + blipRpm - brk * 350);
-    // Smooth mechanical flywheel inertia
-    smoothedRpm += (Math.max(900, Math.min(8600, targetRpm)) - smoothedRpm) * 0.22;
-    // Instant sawtooth RPM drop on upshift (no slow lerp)
-    if (upshifted) smoothedRpm = 3100 + (currentGear - 1) * 180;
-    const fCrank = smoothedRpm / 60; // Hz (15.8 Hz idle -> 140 Hz redline)
+      : (1600 + speedNorm * 6600 + thr * 380 + revBoost * 1100 + blipRpm - brk * 300);
+    // Time-based flywheel smoothing (consistent across 30/60/120 Hz displays)
+    const alpha = 1 - Math.exp(-dtAudio / 0.04);
+    smoothedRpm += (Math.max(900, Math.min(8600, targetRpm)) - smoothedRpm) * alpha;
     const rpmNorm = Math.max(0, Math.min(1, (smoothedRpm - 950) / 7250));
-    const highRevBloom = Math.max(0, (rpmNorm - 0.38) / 0.62); // GT3 upper howl kicks in above ~4,000 RPM
+    // Standstill idle fades out smoothly by ~3.2 m/s while engine_loop carries driving from low speed
+    const idleMix = Math.max(0, 1 - absSpeed / 3.2);
+    const driveMix = Math.max(0, Math.min(1, (absSpeed - 0.15) / 1.4 + thr * 0.35 + revBoost * 0.5));
 
-    // 1. Real CC0 dual-layer sports car engine (low Sport-Mode purr -> high-RPM supercar roar)
+    // 1. Real CC0 dual-layer sports car engine (idle at standstill -> reference rev loop primary while driving)
     if (sportLowSrc && sportLowGain && sportLowFilter) {
-      const lowRate = 0.88 + rpmNorm * 1.12;
-      const lowMix = 1.0 - highRevBloom * 0.42;
+      const lowRate = 0.90 + rpmNorm * 0.55;
       const lowGain = (muted || paused)
         ? 0.0
-        : (0.14 + rpmNorm * 0.24 + thr * 0.09 + revBoost * 0.14) * lowMix * shiftCut * engineTuning.engineGain;
-      sportLowSrc.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(2.15, lowRate)), now, 0.045);
-      sportLowFilter.frequency.setTargetAtTime(1600 + rpmNorm * 3600 + thr * 800, now, 0.06);
+        : (0.18 + thr * 0.06 + revBoost * 0.08) * idleMix * shiftCut * engineTuning.engineGain;
+      sportLowSrc.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(1.65, lowRate)), now, 0.015);
+      sportLowFilter.frequency.setTargetAtTime(1400 + rpmNorm * 2400 + thr * 600, now, 0.04);
       sportLowGain.gain.setTargetAtTime(lowGain, now, gainTau);
     }
     if (sportHighSrc && sportHighGain) {
@@ -438,9 +462,9 @@ export function createAudio() {
       lastSpeed = absSpeed;
       const highGain = (muted || paused)
         ? 0.0
-        : (highRevBloom * (0.18 + thr * 0.10 + revBoost * 0.14)) * shiftCut * engineTuning.engineGain;
-      sportHighSrc.playbackRate.setTargetAtTime(Math.max(0.60, Math.min(1.60, highRate)), now, 0.02);
-      sportHighGain.gain.setTargetAtTime(highGain, now, shifting ? 0.015 : 0.05);
+        : (0.16 + 0.22 * rpmNorm + thr * 0.07 + revBoost * 0.10) * driveMix * shiftCut * engineTuning.engineGain;
+      sportHighSrc.playbackRate.setTargetAtTime(Math.max(0.45, Math.min(2.20, highRate)), now, 0.015);
+      sportHighGain.gain.setTargetAtTime(highGain, now, gainTau);
     }
 
     // 2. Tactile brake sound (continuous pad friction + light sporty squeal while braking & moving)

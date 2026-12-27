@@ -418,7 +418,7 @@ export function buildWorld(scene, track, simState) {
     const makeProp = builders[themeId] || buildCountrysideProp;
     let idx = 0;
     // Countryside uses Rig's GLB toy trees (instanced) once the pack is loaded
-    const skipScatter = (themeId === 'countryside' && cs.ready) || (themeId === 'beach' && bc.ready);
+    const skipScatter = (themeId === 'countryside' && cs.ready) || (themeId === 'beach' && bc.ready) || (themeId === 'city' && ct.ready);
     for (let s = 14; !skipScatter && s < track.totalLength - 10; s += 16) {
       const sample = track.sampleAtDistance(s);
       for (const side of [-1, 1]) {
@@ -953,7 +953,11 @@ export function buildWorld(scene, track, simState) {
   }
 
   const CS_FILES = ['tree', 'bush', 'flowers', 'fence', 'hay_bale', 'windmill', 'sheep', 'cow', 'balloon', 'bunting_arch'];
-  Promise.all(CS_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_cs_' + n + '.glb'))))
+  let csStarted = false;
+  function loadCountrysidePack() {
+    if (csStarted) return;
+    csStarted = true;
+    Promise.all(CS_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_cs_' + n + '.glb'))))
     .then((gltfs) => {
       const G = Object.fromEntries(CS_FILES.map((n, i) => [n, gltfs[i].scene]));
 
@@ -1086,11 +1090,14 @@ export function buildWorld(scene, track, simState) {
       applyThemeVisibility();
     })
     .catch((e) => console.warn('countryside pack failed to load', e));
+  }
 
   function applyThemeVisibility() {
     applyBeachVisibility();
+    applyCityVisibility();
 
     const on = activeThemeId === 'countryside';
+    if (on) loadCountrysidePack();
     cs.group.visible = on && cs.ready;
     farHills.visible = on;
     sunGroup.visible = on;
@@ -1239,7 +1246,11 @@ export function buildWorld(scene, track, simState) {
     { s: L * 0.56, side: 1, off: 11.5 },
     { s: L * 0.82, side: -1, off: 11.0 },
   ];
-  Promise.all(BEACH_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_beach_' + n + '.glb'))))
+  let bcStarted = false;
+  function loadBeachPack() {
+    if (bcStarted) return;
+    bcStarted = true;
+    Promise.all(BEACH_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_beach_' + n + '.glb'))))
     .then((gltfs) => {
       const G = Object.fromEntries(BEACH_FILES.map((n, i) => [n, gltfs[i].scene]));
     
@@ -1348,9 +1359,11 @@ export function buildWorld(scene, track, simState) {
       applyThemeVisibility();
     })
     .catch((e) => console.warn('beach pack failed to load', e));
+  }
 
   function applyBeachVisibility() {
     const on = activeThemeId === 'beach';
+    if (on) loadBeachPack();
     bc.group.visible = on && bc.ready;
     islandHills.visible = on;
     beachSun.visible = on;
@@ -1379,7 +1392,293 @@ export function buildWorld(scene, track, simState) {
     }
   }
 
+  // ===== City upgrade (Rig's approved 13-prop pack): instanced lamps/planters/benches/trees/hydrants/shops, cream sidewalks + curbs, pastel hills, sun, ferris wheel, blimp =====
+  const ct = { ready: false, started: false, group: new THREE.Group(), rotors: [], blimps: [] };
+  ct.group.name = 'city_pack';
+  scene.add(ct.group);
+
+  // Cream sidewalk band (HALF+0.05 .. HALF+4.6) with tile seams, plus rounded cream curb
+  function cityStrip(side, latA, latB, y, mat) {
+    const pos = [], idx = [];
+    const steps = Math.ceil(L);
+    for (let i = 0; i <= steps; i++) {
+      const s = (i / steps) * L;
+      const a = atLat(s, side * latA), b = atLat(s, side * latB);
+      pos.push(a.x, y, a.z, b.x, y, b.z);
+      if (i < steps) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    ct.group.add(m);
+  }
+  const citySeams = [];
+  for (const side of [-1, 1]) {
+    cityStrip(side, HALF + 0.05, HALF + 4.6, 0.075, new THREE.MeshStandardMaterial({ color: 0xF6EBD8, roughness: 0.85, side: THREE.DoubleSide }));
+    const c = buildCurb(side);
+    c.material.color.setHex(0xFFF4E2);
+    ct.group.add(c);
+    for (let s = 0; s < L; s += 2.2) {
+      const a = atLat(s, side * (HALF + 0.9)), b = atLat(s, side * (HALF + 4.5));
+      citySeams.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, ry: Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2, len: Math.hypot(b.x - a.x, b.z - a.z) });
+    }
+  }
+  {
+    const seamGeo = new THREE.BoxGeometry(1, 0.01, 0.07);
+    const seams = new THREE.InstancedMesh(seamGeo, new THREE.MeshStandardMaterial({ color: 0xE4D3BA, roughness: 0.85 }), citySeams.length);
+    citySeams.forEach((t, i) => {
+      _q.setFromAxisAngle(_up, t.ry);
+      _m.compose(_p.set(t.x, 0.078, t.z), _q, _s.set(t.len, 1, 1));
+      seams.setMatrixAt(i, _m);
+    });
+    ct.group.add(seams);
+  }
+
+  // Two-tone layered pastel hills: sky-blue front ring, lavender back ring (replace the plain hills in City)
+  const cityHills = new THREE.Group();
+  for (const [count, colors, dist0, yOff, phase] of [
+    [14, [0xC9C3F0, 0xD3CDF4, 0xBFD0F2], 320, 0.5, 0.2],
+    [18, [0xA9DDF0, 0xB4E6DC, 0xA2D8EE], 250, 0.38, 0.35],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + phase;
+      const r = 26 + (i % 3) * 9;
+      const maxHorizR = r * 1.7;
+      let dist = dist0 + (i % 2) * 25;
+      let hx = 48 + Math.cos(a) * dist, hz = 10 + Math.sin(a) * dist;
+      while (Math.hypot(hx - track.closestPoint(hx, hz).x, hz - track.closestPoint(hx, hz).z) < maxHorizR + 36) {
+        dist += 16;
+        hx = 48 + Math.cos(a) * dist;
+        hz = 10 + Math.sin(a) * dist;
+      }
+      const h = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.95 }));
+      h.scale.set(1.65, yOff + (i % 3) * 0.09, 1.2);
+      h.position.set(hx, -2, hz);
+      cityHills.add(h);
+    }
+  }
+  scene.add(cityHills);
+
+  // Warm sun disc (follows the camera like the Countryside/Beach suns)
+  const citySun = new THREE.Group();
+  citySun.add(new THREE.Mesh(new THREE.SphereGeometry(14, 24, 18), new THREE.MeshBasicMaterial({ color: 0xFFD45A, fog: false })));
+  const cityGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false }));
+  cityGlow.scale.setScalar(92);
+  citySun.add(cityGlow);
+  scene.add(citySun);
+
+  function cityInstanced(parts, list) {
+    if (!list.length) return;
+    for (const part of parts) {
+      const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+      list.forEach((t, i) => {
+        _q.setFromAxisAngle(_up, t.ry || 0);
+        _m.compose(_p.set(t.x, t.y || 0, t.z), _q, _s.setScalar(t.sc || 1));
+        im.setMatrixAt(i, _m);
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      ct.group.add(im);
+    }
+  }
+  function cityClone(root, t) {
+    const c = root.clone(true);
+    c.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry = dequantizeGeometry(o.geometry);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+    c.position.set(t.x, t.y || 0, t.z);
+    c.rotation.y = t.ry || 0;
+    c.scale.setScalar(t.sc || 1);
+    ct.group.add(c);
+    return c;
+  }
+
+  const CITY_FILES = ['lamp', 'planter', 'hydrant', 'bench', 'tree', 'shop_bakery', 'shop_toys', 'ferris_wheel', 'blimp', 'arch', 'puppy', 'cat', 'pigeon'];
+  // Ice cream shop hero landmarks (same spots as placeHeroLandmarks)
+  const CITY_HEROES = [
+    { s: 24, side: 1, off: 10.5 },
+    { s: L * 0.28, side: -1, off: 11.5 },
+    { s: L * 0.56, side: 1, off: 11.5 },
+    { s: L * 0.82, side: -1, off: 11.0 },
+  ];
+  const nearHero = (s, side, gap) => CITY_HEROES.some((h) => h.side === side && Math.abs(s - h.s) < gap);
+  function loadCityPack() {
+    if (ct.started) return;
+    ct.started = true;
+    Promise.all(CITY_FILES.map((n) => gltfLoader.loadAsync(artUrl('props/prop_city_' + n + '.glb'))))
+      .then((gltfs) => {
+        const G = Object.fromEntries(CITY_FILES.map((n, i) => [n, gltfs[i].scene]));
+
+        // Festival arches centered on the road, away from the start arch, traffic light (180) and duck crossing (390)
+        const archS = [27, 330];
+        for (const s of archS) {
+          const a = atLat(s, 0);
+          cityClone(G.arch, { x: a.x, z: a.z, ry: a.p.heading });
+        }
+        const nearArch = (s, gap) => archS.some((a) => Math.abs(s - a) < gap);
+
+        // Teal vintage streetlamps every 12 m on both sidewalks
+        const lamps = [];
+        for (let s = 4; s < L; s += 12) {
+          if (nearEncounter(s, 5) || nearArch(s, 2.5)) continue;
+          for (const side of [-1, 1]) {
+            const q = atLat(s, side * (HALF + 1.55));
+            if (!clearOfRoad(q.x, q.z, 1.2)) continue;
+            lamps.push({ x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) });
+          }
+        }
+        cityInstanced(bakeParts(G.lamp), lamps);
+
+        // Flower planter boxes along the outer sidewalk edge
+        const planters = [];
+        let k = 0;
+        for (let s = 10; s < L; s += 12) {
+          for (const side of [-1, 1]) {
+            k++;
+            if (nearEncounter(s, 5) || nearArch(s, 3)) continue;
+            if (side === 1 && s < 16) continue; // hydrant + animals corner
+            const q = atLat(s, side * (HALF + 3.9));
+            if (!clearOfRoad(q.x, q.z, 3.2)) continue;
+            planters.push({ x: q.x, z: q.z, ry: alongRoad(q.p) });
+          }
+        }
+        cityInstanced(bakeParts(G.planter), planters);
+
+        // Park benches facing the road, a few turned to face along the sidewalk
+        const benches = [];
+        for (const [s, side, off, flip] of [[8.6, 1, 3.2, 1], [21, 1, 3.2, 0], [13.4, 1, 7.9, 1], [60, -1, 3.3, 0], [150, 1, 3.3, 0], [240, -1, 3.3, 0], [420, 1, 3.3, 0], [470, -1, 3.3, 0]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (!clearOfRoad(q.x, q.z, 2.6)) continue;
+          benches.push({ x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) + (flip ? Math.PI : 0) });
+        }
+        cityInstanced(bakeParts(G.bench), benches);
+
+        // Red fire hydrants on the sidewalk edge
+        const hydrants = [];
+        for (const [s, side] of [[11.2, 1], [70, -1], [160, 1], [260, -1], [350, 1], [440, -1]]) {
+          const q = atLat(s, side * (HALF + 4.7));
+          if (!clearOfRoad(q.x, q.z, 4.0)) continue;
+          if (nearEncounter(s, 6)) continue;
+          hydrants.push({ s, side, x: q.x, z: q.z, p: q.p, ry: -0.4 });
+        }
+        cityInstanced(bakeParts(G.hydrant), hydrants.map((h) => ({ ...h, sc: 1.25 })));
+
+        // Pigeons perched on hydrant tops (hydrant 1.59 m tall x 1.25)
+        hydrants.forEach((h, i) => {
+          if (i % 2) return;
+          cityClone(G.pigeon, { x: h.x, y: 1.56 * 1.25, z: h.z, ry: faceRoad(h.x, h.z, h.p) - 0.45, sc: 1.0 });
+        });
+
+        // Puffy park trees replace the primitive city blocks
+        const trees = [];
+        let idx = 0;
+        for (let s = 14; s < L - 10; s += 16) {
+          for (const side of [-1, 1]) {
+            idx++;
+            const off = HALF + 8.0 + ((idx * 17) % 10);
+            const q = atLat(s, side * off);
+            if (!clearOfRoad(q.x, q.z, 5.8)) continue;
+            if (nearHero(s, side, 16)) continue;
+            if (side === 1 && s < 20) continue;
+            trees.push({ x: q.x, z: q.z, ry: idx * 1.3, sc: 1.1 });
+          }
+        }
+        for (const [s, side, off] of [[4, -1, 9], [33, 1, 20], [58, 1, 21], [70, -1, 20]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (clearOfRoad(q.x, q.z, 5.8) && !nearHero(s, side, 14)) trees.push({ x: q.x, z: q.z, ry: s, sc: 1.1 });
+        }
+        cityInstanced(bakeParts(G.tree), trees);
+
+        // Toy shopfronts behind the sidewalks, facing the road (shops face +Z)
+        const bakeries = [], toyShops = [];
+        const shopSpots = [
+          [16, -1, 13.5, 'bakery', 1.15], [44, 1, 12.5, 'toy', 1.15], [62, 1, 13, 'bakery', 1.15], [76, -1, 13, 'toy', 1.15],
+          [130, 1, 13, 'bakery', 1.15], [140, -1, 13.5, 'toy', 1.15], [200, -1, 13, 'bakery', 1.15], [212, 1, 13, 'toy', 1.15],
+          [250, 1, 13, 'bakery', 1.15], [262, -1, 13, 'toy', 1.15], [310, -1, 13, 'bakery', 1.15], [320, 1, 13.5, 'toy', 1.15],
+          [370, 1, 13, 'bakery', 1.15], [380, -1, 13, 'toy', 1.15], [440, -1, 13, 'bakery', 1.15], [480, 1, 13, 'toy', 1.15],
+        ];
+        for (const [s, side, off, kind, sc] of shopSpots) {
+          const q = atLat(s, side * (HALF + off));
+          if (!clearOfRoad(q.x, q.z, 9)) continue;
+          if (nearHero(s, side, 18)) continue;
+          (kind === 'bakery' ? bakeries : toyShops).push({ x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p), sc });
+        }
+        cityInstanced(bakeParts(G.shop_bakery), bakeries);
+        cityInstanced(bakeParts(G.shop_toys), toyShops);
+
+        // Puppy + cat on the right sidewalk by the first ice cream shop, facing the road (animals face +Z)
+        const pup = atLat(7.6, HALF + 1.7);
+        cityClone(G.puppy, { x: pup.x, z: pup.z, ry: faceRoad(pup.x, pup.z, pup.p) - 0.12, sc: 1.35 });
+        const cat = atLat(8.8, HALF + 7.8);
+        cityClone(G.cat, { x: cat.x, z: cat.z, ry: faceRoad(cat.x, cat.z, cat.p) - 0.45, sc: 1.4 });
+        // a second pair by the left-side ice cream shop
+        const h2 = CITY_HEROES[1];
+        const pup2 = atLat(h2.s - 9, h2.side * (HALF + 2.4));
+        if (clearOfRoad(pup2.x, pup2.z, 1.8)) cityClone(G.puppy, { x: pup2.x, z: pup2.z, ry: faceRoad(pup2.x, pup2.z, pup2.p) + 0.3, sc: 1.35 });
+        const cat2 = atLat(h2.s + 8, h2.side * (HALF + 6.5));
+        if (clearOfRoad(cat2.x, cat2.z, 4)) cityClone(G.cat, { x: cat2.x, z: cat2.z, ry: faceRoad(cat2.x, cat2.z, cat2.p) - 0.3, sc: 1.4 });
+
+        // Ferris wheels on the horizon, rotor spinning around its hub
+        for (const [s, side, off, ry] of [[40, -1, 62, 0.25], [250, 1, 70, -0.3], [430, -1, 66, 0.4]]) {
+          const q = atLat(s, side * (HALF + off));
+          if (!clearOfRoad(q.x, q.z, 30)) continue;
+          const fw = cityClone(G.ferris_wheel, { x: q.x, z: q.z, ry: faceRoad(q.x, q.z, q.p) + ry, sc: 1.25 });
+          const rotor = fw.getObjectByName('ferris_wheel_rotor');
+          if (rotor) ct.rotors.push(rotor);
+        }
+
+        // Blimps drifting in the sky
+        [[48, 40, -150, 1.35, 0.55], [-90, 44, -60, 1.35, -0.4], [110, 42, 90, 1.35, 1.2]].forEach(([x, y, z, sc, ry], i) => {
+          const b = cityClone(G.blimp, { x, y, z, ry, sc });
+          ct.blimps.push({ obj: b, x, y, z, phase: i * 2.1 });
+        });
+
+        ct.ready = true;
+        ct.counts = { lamps: lamps.length, planters: planters.length, benches: benches.length, hydrants: hydrants.length, trees: trees.length, bakeries: bakeries.length, toyShops: toyShops.length, ferris: ct.rotors.length, blimps: ct.blimps.length };
+        populateProps(activeThemeId);
+        applyThemeVisibility();
+      })
+      .catch((e) => console.warn('city pack failed to load', e));
+  }
+
+  function applyCityVisibility() {
+    const on = activeThemeId === 'city';
+    if (on) loadCityPack();
+    ct.group.visible = on && ct.ready;
+    cityHills.visible = on;
+    citySun.visible = on;
+    hills.group.visible = !on;
+  }
+
+  function updateCity(time, camera) {
+    if (!ct.group.visible) return;
+    if (camera) {
+      camera.getWorldDirection(_sunDir);
+      _sunDir.y = 0;
+      if (_sunDir.lengthSq() > 1e-4) {
+        _sunDir.normalize();
+        _sunRight.set(-_sunDir.z, 0, _sunDir.x);
+        const portrait = camera.aspect < 1;
+        citySun.position.copy(camera.position).addScaledVector(_sunDir, 230).addScaledVector(_sunRight, portrait ? -18 : -65);
+        citySun.position.y = camera.position.y + (portrait ? 40 : 62);
+      }
+    }
+    for (const r of ct.rotors) r.rotation.z = time * 0.25;
+    for (const b of ct.blimps) {
+      b.obj.position.y = b.y + Math.sin(time * 0.5 + b.phase) * 1.0;
+      b.obj.position.x = b.x + Math.sin(time * 0.04 + b.phase) * 7;
+      b.obj.position.z = b.z + Math.cos(time * 0.035 + b.phase) * 5;
+    }
+  }
+
   setTheme('countryside');
 
-  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, updateBeach, countryside: cs, beach: bc };
+  return { road, clouds, texLeft, texRight, decals, setTheme, updateStars, updateEncounters, updateCountryside, updateBeach, updateCity, countryside: cs, beach: bc, city: ct };
 }

@@ -387,7 +387,9 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
         emit({ type: 'traffic_red', id: lt.id });
       }
       if (lt.color === 'red' || lt.color === 'yellow') {
-        const atStopLine = ahead >= 0 && ahead <= 14.5 && (ahead <= 12.5 || p.speed < 1.5);
+        // Also count down when the player has stopped further back (e.g. braked early at "Red Light — Stop!",
+        // up to ~37m before the light), otherwise the light stays red forever while the brake is held.
+        const atStopLine = ahead >= 0 && ahead <= 45.0 && (ahead <= 12.5 || p.speed < 1.5);
         if (atStopLine) {
           lt.timer -= dt * (brake > 0.1 ? 1.25 : 1.0);
         }

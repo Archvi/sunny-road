@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=52';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=53';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -15,8 +15,8 @@ import {
   setFirstPersonMode,
 } from './carBuilder.js';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=52';
-import { createAudio } from './audio.js?v=52';
+import { buildWorld, THEMES } from './worldBuilder.js?v=53';
+import { createAudio } from './audio.js?v=53';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);

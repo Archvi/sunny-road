@@ -317,7 +317,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
       const dz = predZ - rm.z;
       const along = dx * rfx + dz * rfz;
       const lat = dx * rrx + dz * rrz;
-      const onDeck = along >= -2.75 && along <= 2.65 && Math.abs(lat) <= 2.45;
+      const onDeck = along >= -2.75 && along <= 2.65 && Math.abs(lat) <= 3.35;
       if (onDeck) {
         const u = clamp((along + 2.56) / 5.12, 0, 1);
         const surfaceY = 0.075 + u * 1.21;
@@ -360,7 +360,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
         d.progress = Math.min(1, d.progress + dt * duckRate);
         if (d.progress < 0.92 && ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
-          const distToStop = Math.max(0, ahead - (state.guideEnabled ? 10.0 : 6.0));
+          const distToStop = Math.max(0, ahead - (state.guideEnabled ? 11.4 : 6.0));
           const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
           if (p.speed > cap) p.speed = Math.min(cap, Math.max(0, p.speed - 24.0 * dt));
         }
@@ -396,7 +396,7 @@ export function stepSim(state, track, input = {}, dtRaw = 1 / 60) {
         if (lt.color === 'red' && lt.timer <= 0.5) lt.color = 'yellow';
         if (ahead >= 0.5 && ahead <= 30.0) {
           yieldActive = true;
-          const distToStop = Math.max(0, ahead - 6.0);
+          const distToStop = Math.max(0, ahead - (state.guideEnabled ? 10.8 : 6.0));
           const cap = distToStop <= 0.15 ? 0 : Math.sqrt(2 * 9.0 * distToStop);
           if (p.speed > cap) p.speed = Math.min(cap, Math.max(0, p.speed - 24.0 * dt));
         }

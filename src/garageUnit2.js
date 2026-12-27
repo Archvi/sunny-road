@@ -43,7 +43,7 @@ export function createGarageUnit2(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl(`props/${name}.glb?v=57`), (gltf) => {
+      loader.load(artUrl(`props/${name}.glb?v=58`), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }

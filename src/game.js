@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=57';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=58';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -13,11 +13,12 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=57';
-import { createGarageUnit2 } from './garageUnit2.js?v=57';
+} from './carBuilder.js?v=58';
+import { createGarageUnit2 } from './garageUnit2.js?v=58';
+import { createGaragePaint } from './garagePaint.js?v=58';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=57';
-import { createAudio } from './audio.js?v=57';
+import { buildWorld, THEMES } from './worldBuilder.js?v=58';
+import { createAudio } from './audio.js?v=58';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -69,7 +70,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=57'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=58'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -482,7 +483,7 @@ function scheduleHintHand() {
   if (!garageOpen) return;
   const needsSwipe =
     (activeGarageTab === 'wash' && !washAllDone) ||
-    (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint');
+    false;
   if (!needsSwipe) return;
   hintTimer = setTimeout(() => {
     if (garageOpen && hintHand) hintHand.classList.add('show');
@@ -632,6 +633,7 @@ function setGarageTab(tab) {
   document.querySelectorAll('.style-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
+  document.body.classList.toggle('garage-paint-tab', tab === 'paint');
   if (tab === 'wash') {
     if (sim.player.dirt < 0.35) {
       setPlayerDirt(sim, 0.65);
@@ -845,18 +847,6 @@ function lerpHex(fromHex, toHex, t) {
   return c1.lerp(c2, Math.max(0, Math.min(1, t))).getHex();
 }
 
-function finishPaint(cx, cy) {
-  if (!activeMiniGame || activeMiniGame.type !== 'paint') return;
-  const mg = activeMiniGame;
-  activeMiniGame = null;
-  currentPaintHex = mg.targetHex;
-  setCarPaint(playerRig, mg.targetHex);
-  audio.playStarChime(5);
-  hopCar(0.32);
-  spawnSplatter(cx, cy, mg.targetHex, 24);
-  hideHintHand();
-}
-
 // Wash Rinse Hose & Splash Mud buttons
 if (btnRinseHose) {
   btnRinseHose.addEventListener('click', () => {
@@ -996,6 +986,7 @@ document.querySelectorAll('#hood-parts .hood-part-btn').forEach((btn) => {
 let isRubbingCar = false;
 let isSpinningCar = false;
 let spinStartX = 0;
+let spinStartY = 0;
 let spinMoved = false;
 let lastRubX = 0, lastRubY = 0, lastStrokeSfx = 0;
 
@@ -1022,19 +1013,6 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  if (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint') {
-    isRubbingCar = true;
-    lastRubX = e.clientX;
-    lastRubY = e.clientY;
-    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + 0.35);
-    setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
-    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 12);
-    audio.playPaintStroke(activeMiniGame.progress);
-    hopCar(0.16);
-    if (activeMiniGame.progress >= 0.96) finishPaint(e.clientX, e.clientY);
-    return;
-  }
-
   if (activeGarageTab === 'air') {
     pumpActiveTyre(e.clientX, e.clientY);
     return;
@@ -1051,6 +1029,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   // 1-Finger 360° Garage Turntable Spin in Style mode
   isSpinningCar = true;
   spinStartX = e.clientX;
+  spinStartY = e.clientY;
   lastRubX = e.clientX;
   lastRubY = e.clientY;
   spinMoved = false;
@@ -1061,7 +1040,7 @@ window.addEventListener('pointermove', (e) => {
   if (isSpinningCar) {
     const dx = e.clientX - lastRubX;
     lastRubX = e.clientX;
-    if (Math.abs(e.clientX - spinStartX) > 10) spinMoved = true;
+    if (Math.hypot(e.clientX - spinStartX, e.clientY - spinStartY) > 10) spinMoved = true;
     garageOrbitOffset -= dx * 0.011;
     garageOrbitVel = -dx * 0.011;
     return;
@@ -1077,16 +1056,13 @@ window.addEventListener('pointermove', (e) => {
     spawnBubbles(e.clientX, e.clientY, 6);
     if (now - lastStrokeSfx > 110) { audio.playBubblePop(washSideProg[washSide]); hopCar(0.10); lastStrokeSfx = now; }
     addSideScrub(Math.min(0.22, dist / 240), e.clientX, e.clientY);
-  } else if (activeGarageTab === 'paint' && activeMiniGame && activeMiniGame.type === 'paint') {
-    activeMiniGame.progress = Math.min(1, activeMiniGame.progress + Math.min(0.26, dist / 220));
-    setCarPaint(playerRig, lerpHex(activeMiniGame.fromHex, activeMiniGame.targetHex, activeMiniGame.progress));
-    spawnSplatter(e.clientX, e.clientY, activeMiniGame.targetHex, 6);
-    if (now - lastStrokeSfx > 110) { audio.playPaintStroke(activeMiniGame.progress); hopCar(0.10); lastStrokeSfx = now; }
-    if (activeMiniGame.progress >= 0.96) { isRubbingCar = false; finishPaint(e.clientX, e.clientY); }
   }
 });
 window.addEventListener('pointerup', (e) => {
-  if (isSpinningCar && !spinMoved && garageOpen) {
+  if (isSpinningCar && !spinMoved && garageOpen && activeGarageTab === 'paint') {
+    // v58 Coloring Book: a short tap paints the tapped zone with the selected swatch.
+    garagePaint.tap(e.clientX, e.clientY);
+  } else if (isSpinningCar && !spinMoved && garageOpen) {
     // Sago Mini style: tapping the car anytime plays a silly horn + bouncy hop!
     audio.playHorn();
     hopCar(0.28);
@@ -1096,100 +1072,6 @@ window.addEventListener('pointerup', (e) => {
   isSpinningCar = false;
 });
 window.addEventListener('pointercancel', () => { isRubbingCar = false; isSpinningCar = false; });
-
-// Paint Swatches -> Instant 40% coat + 2-3 easy swipes (or 2nd tap finishes!)
-function selectPaint(paintKey, colorName, noteHtml, spoken) {
-  const hex = PALETTE[paintKey];
-  if (hex == null) return;
-  document.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.paint === paintKey));
-  const cx = window.innerWidth * 0.5;
-  const cy = window.innerHeight * 0.42;
-  if (activeMiniGame && activeMiniGame.type === 'paint' && activeMiniGame.targetHex === hex) {
-    finishPaint(cx, cy);
-    return;
-  }
-  activeMiniGame = { type: 'paint', fromHex: currentPaintHex, targetHex: hex, colorName, progress: 0.42 };
-  setCarPaint(playerRig, lerpHex(currentPaintHex, hex, 0.42));
-  audio.playPaintStroke(0.45);
-  hopCar(0.20);
-  spawnSplatter(cx, cy, hex, 14);
-  setSteamNote(noteHtml || '', spoken || '');
-  scheduleHintHand();
-}
-
-// Real 2-Bucket Primary Color Mixing (tap 2 primaries -> splash-mix Orange / Green / Purple!)
-const PRIMARY_HEX = { red: '#E84A43', yellow: '#F6C844', blue: '#3B9AE1' };
-const PRIMARY_PAIRS = {
-  'red+yellow':  { paint: 'playerOrange', hex: '#FF8C42', name: 'Orange', note: 'Red + Yellow = Orange!' },
-  'blue+yellow': { paint: 'playerGreen',  hex: '#4CC764', name: 'Green',  note: 'Blue + Yellow = Green!' },
-  'blue+red':    { paint: 'playerPurple', hex: '#9B6BFF', name: 'Purple', note: 'Red + Blue = Purple!' },
-};
-const mixBowlEl = document.getElementById('paint-mix-bowl');
-const mixSlotA = document.getElementById('mix-slot-a');
-const mixSlotB = document.getElementById('mix-slot-b');
-const mixSlotOut = document.getElementById('mix-slot-out');
-let mixFirstPrimary = null;
-let mixResetTimer = null;
-
-function renderMixBowl(aHex, bHex, outHex) {
-  if (!mixSlotA || !mixSlotB || !mixSlotOut) return;
-  const setDot = (el, hex) => {
-    el.style.background = hex || '#F4F8FB';
-    el.classList.toggle('filled', !!hex);
-  };
-  setDot(mixSlotA, aHex);
-  setDot(mixSlotB, bHex);
-  setDot(mixSlotOut, outHex);
-}
-
-document.querySelectorAll('#paint-row .swatch').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    audio.unlock();
-    const prim = btn.dataset.primary;
-    if (mixResetTimer) { clearTimeout(mixResetTimer); mixResetTimer = null; }
-
-    if (prim && mixFirstPrimary && mixFirstPrimary !== prim) {
-      const key = [mixFirstPrimary, prim].sort().join('+');
-      const recipe = PRIMARY_PAIRS[key];
-      const hexA = PRIMARY_HEX[mixFirstPrimary];
-      const hexB = PRIMARY_HEX[prim];
-      if (recipe) {
-        renderMixBowl(hexA, hexB, recipe.hex);
-        if (mixBowlEl) {
-          mixBowlEl.classList.remove('pop');
-          void mixBowlEl.offsetWidth;
-          mixBowlEl.classList.add('pop');
-        }
-        const cx = window.innerWidth * 0.5;
-        const cy = window.innerHeight * 0.42;
-        spawnSplatter(cx - 38, cy, parseInt(hexA.slice(1), 16), 12);
-        spawnSplatter(cx + 38, cy, parseInt(hexB.slice(1), 16), 12);
-        selectPaint(recipe.paint, recipe.name, recipe.note, '');
-        audio.playStarChime(5);
-        hopCar(0.42);
-        saveCarBuild({ paintHex: PALETTE[recipe.paint] });
-        recordSkill(`Color Mixing (${recipe.name})`);
-        mixFirstPrimary = null;
-        mixResetTimer = setTimeout(() => {
-          renderMixBowl(null, null, null);
-          if (mixBowlEl) mixBowlEl.classList.remove('pop');
-        }, 1800);
-        return;
-      }
-    }
-
-    if (prim) {
-      mixFirstPrimary = prim;
-      renderMixBowl(PRIMARY_HEX[prim], null, null);
-      if (mixBowlEl) mixBowlEl.classList.remove('pop');
-    } else {
-      mixFirstPrimary = null;
-      renderMixBowl(null, null, null);
-    }
-    selectPaint(btn.dataset.paint, btn.dataset.name);
-    if (PALETTE[btn.dataset.paint]) saveCarBuild({ paintHex: PALETTE[btn.dataset.paint] });
-  });
-});
 
 // Wheel Size -> 1-Tap Boing!
 document.querySelectorAll('#wheel-row .choice-btn').forEach((btn) => {
@@ -1469,6 +1351,36 @@ function markOnboarded() {
   document.body.classList.remove('onboarding-build');
 }
 
+// === Garage Unit 3 (v58): 6-zone Coloring-Book Paint ===
+const garagePaint = createGaragePaint({
+  rig: playerRig,
+  camera,
+  dom: renderer.domElement,
+  fx: (x, y, hex) => { spawnSplatter(x, y, hex, 22); hopCar(0.22); },
+  onPainted: (zone) => {
+    if (zone === 'all') audio.playStarChime(5);
+    else audio.playPopStamp(1.25);
+    saveCarBuild({ paintZones: garagePaint.getColors() });
+    recordSkill('Coloring Book Paint');
+  },
+});
+document.querySelectorAll('#paint-row .paint-swatch').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    garagePaint.setSelected(btn.dataset.color);
+    document.querySelectorAll('#paint-row .paint-swatch').forEach((b) => b.classList.toggle('active', b === btn));
+    audio.playPopStamp(1.05);
+  });
+});
+const btnPaintAll = document.getElementById('btn-paint-all');
+if (btnPaintAll) {
+  btnPaintAll.addEventListener('click', () => {
+    audio.unlock();
+    const r = renderer.domElement.getBoundingClientRect();
+    garagePaint.paintAll(garagePaint.getSelected().hex, { x: r.left + r.width * 0.5, y: r.top + r.height * 0.42 });
+  });
+}
+
 // Restore saved car build on return visits
 const savedBuild = readSavedBuild();
 if (savedBuild.driver && savedBuild.driver !== 'driver_bear') {
@@ -1477,7 +1389,9 @@ if (savedBuild.driver && savedBuild.driver !== 'driver_bear') {
     b.classList.toggle('active', b.dataset.driver === savedBuild.driver);
   });
 }
-if (savedBuild.paintHex) {
+if (savedBuild.paintZones) {
+  garagePaint.restore(savedBuild.paintZones);
+} else if (savedBuild.paintHex) {
   currentPaintHex = savedBuild.paintHex;
   setCarPaint(playerRig, savedBuild.paintHex);
 }
@@ -1696,12 +1610,6 @@ if (btnGarageClose) {
 }
 
 // Persist customization changes automatically
-document.querySelectorAll('#paint-row .swatch').forEach((b) => {
-  b.addEventListener('click', () => {
-    const hex = PALETTE[b.dataset.paint];
-    if (hex) saveCarBuild({ paintHex: hex });
-  });
-});
 document.querySelectorAll('#wheel-row .choice-btn').forEach((b) => {
   b.addEventListener('click', () => saveCarBuild({ wheels: b.dataset.wheel }));
 });
@@ -2249,6 +2157,7 @@ function animate(now) {
     partDrop *= Math.exp(-12 * dt);
     if (partDrop < 0.002) partDrop = 0;
   }
+  garagePaint.update(dt);
   if (!isSpinningCar && Math.abs(garageOrbitVel) > 0.0005) {
     garageOrbitOffset += garageOrbitVel;
     garageOrbitVel *= Math.exp(-6 * dt);
@@ -2605,6 +2514,17 @@ function animate(now) {
       const camDist = isLandMobile ? 4.3 : 4.8;
       desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, 2.05, sim.player.z - Math.cos(orbit) * camDist);
       desiredLook.set(sim.player.x, 1.18, sim.player.z);
+    } else if (activeGarageTab === 'paint') {
+      // v58 Coloring Book: 3/4 front-side hero angle (~38°), landscape zoomed ~25% closer
+      const orbit = sim.player.heading + PAINT_HERO_ANGLE + garageOrbitOffset + paintSpin.target;
+      const camDist = isLandMobile ? 7.0 * 0.75 : (w <= 680 ? 8.4 : 5.8);
+      const camY = isLandMobile ? 2.05 : 2.35;
+      desiredCam.set(
+        sim.player.x - Math.sin(orbit) * camDist,
+        camY,
+        sim.player.z - Math.cos(orbit) * camDist
+      );
+      desiredLook.set(sim.player.x, 0.88, sim.player.z);
     } else {
       const spinOff = activeGarageMode === 'style' ? garageOrbitOffset : 0;
       const orbit = sim.player.heading - 0.68 + Math.sin(sim.time * 0.35) * 0.12 + spinOff;
@@ -2687,4 +2607,20 @@ window.addEventListener('resize', () => {
 });
 
 requestAnimationFrame(animate);
+window.__pickQA = (x, y) => garagePaint.pickZone(x, y);
+// v58: big rotate button in Paint spins the car 90° so toddlers can reach the back
+const PAINT_HERO_ANGLE = -0.66;
+const paintSpin = { target: 0 };
+const btnPaintRotate = document.getElementById('btn-paint-rotate');
+if (btnPaintRotate) {
+  btnPaintRotate.addEventListener('click', () => {
+    audio.unlock();
+    audio.playPopStamp(1.1);
+    paintSpin.target += Math.PI / 2;
+    garageOrbitVel = 0;
+  });
+}
+
+window.__rimQA = () => ['paint_rim_fl','paint_rim_fr','paint_rim_rl','paint_rim_rr'].map((n) => { const o = playerRig.root.getObjectByName(n); let hex = null; if (o) o.traverse((m) => { if (hex == null && m.isMesh && m.material && m.material.color) hex = m.material.color.getHex(); }); return hex; });
+window.__paintQA = () => ({ colors: garagePaint.getColors(), selected: garagePaint.getSelected().key, zones: garagePaint.available(), pts: garagePaint.zoneScreenPoints(), open: garageOpen, tab: activeGarageTab, orbit: +garageOrbitOffset.toFixed(3) });
 window.__garageQA = () => ({ tab: activeGarageTab, open: garageOpen, washSide, washSideProg: [...washSideProg], washAllDone, washSpinT, tyreIdx, tyrePumps: [...tyrePumps], airAllDone, dirt: sim.player.dirt, cam: camera.position.toArray().map((v) => +v.toFixed(2)), wheels: Object.fromEntries(Object.entries(playerRig.wheels || {}).map(([k, w]) => [k, w ? [+w.position.x.toFixed(2), +w.position.z.toFixed(2), +w.scale.y.toFixed(2)] : null])), redLightSec: sim.cfg.redLightSec, lights: (sim.roadEncounters?.lights || []).map((l) => ({ color: l.color, timer: +l.timer.toFixed(2) })), speed: +sim.player.speed.toFixed(2) });

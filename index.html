@@ -702,6 +702,47 @@
       #paint-row .paint-divider { display: none; }
     }
 
+
+    /* v58: big rotate button for Paint */
+    #btn-paint-rotate {
+      position: fixed; left: max(14px, env(safe-area-inset-left)); top: 46%;
+      width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff;
+      background: linear-gradient(180deg, #FFE27A, #FFC21A); font-size: 38px; line-height: 1;
+      display: none; align-items: center; justify-content: center; cursor: pointer; z-index: 26;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.22); transition: transform 0.12s;
+    }
+    #btn-paint-rotate:active { transform: scale(0.9); }
+    body.garage-open.garage-paint-tab #btn-paint-rotate { display: flex; }
+    @media (max-height: 460px) { #btn-paint-rotate { width: 62px; height: 62px; font-size: 32px; top: 42%; } }
+    /* === Garage Unit 3 (v58): 6-zone Coloring-Book Paint === */
+    #paint-row .paint-swatch {
+      width: 54px; height: 54px; border-radius: 50%; border: 4px solid #fff; padding: 0;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.22); cursor: pointer; flex-shrink: 0;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    #paint-row .paint-swatch.active {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 5px #FFC21A, 0 0 0 8px #fff, 0 6px 14px rgba(0,0,0,0.25);
+    }
+    #paint-row .paint-all-btn {
+      min-width: 62px; height: 54px; border-radius: 18px; border: 4px solid #fff;
+      background: linear-gradient(180deg, #FFE27A, #FFC21A); color: #3D342E;
+      font-weight: 900; font-size: 20px; cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2); transition: transform 0.12s;
+    }
+    #paint-row .paint-all-btn:active { transform: scale(0.92); }
+    #paint-row .paint-divider { width: 3px; height: 40px; border-radius: 2px; background: #E9DEC9; flex-shrink: 0; }
+    @media (max-width: 680px) {
+      #paint-row { flex-direction: row; gap: 7px; padding: 8px 10px; }
+      #paint-row .paint-swatch { width: 36px; height: 36px; border-width: 3px; }
+      #paint-row .paint-all-btn { min-width: 46px; height: 38px; font-size: 15px; border-width: 3px; border-radius: 14px; }
+      #paint-row .paint-divider { height: 28px; }
+    }
+    @media (max-height: 460px) {
+      #paint-row .paint-swatch { width: 44px; height: 44px; }
+      #paint-row .paint-all-btn { height: 44px; min-width: 56px; font-size: 17px; }
+    }
     /* Phase 1.5: Floating 3-Badge Checkup Bar (top-left in Garage) */
     #garage-checkup-bar {
       position: fixed;
@@ -1219,6 +1260,7 @@
   </div>
 
   <!-- Full-Screen App Store Kids Garage (Zero Scrolling, Chunky Bottom Dock) -->
+  <button id="btn-paint-rotate" aria-label="Rotate car" title="Rotate">🔄</button>
   <aside id="garage-drawer" aria-label="Kid Garage">
     <div id="build-banner">🎨 Build your car, then tap DRIVE!</div>
     <!-- Phase 1.5: Pop-the-Hood Shape Fix Mini-Tray -->
@@ -1301,26 +1343,18 @@
       </div>
     </div>
 
-    <!-- Tab 2: Instant Splash Paint + Color Mixing -->
+    <!-- Tab 2 (v58): 6-Zone Coloring-Book Paint -->
     <div class="garage-subtray" data-panel="paint" id="paint-row">
-      <div class="paint-group primary-group">
-        <button class="swatch primary-bucket active" data-paint="playerRed" data-primary="red" data-name="Red" style="background:#FFE8E6" title="Red"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_red.png" alt="Red" /></button>
-        <button class="swatch primary-bucket" data-paint="playerYellow" data-primary="yellow" data-name="Yellow" style="background:#FFF8D6" title="Yellow"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_yellow.png" alt="Yellow" /></button>
-        <button class="swatch primary-bucket" data-paint="playerBlue" data-primary="blue" data-name="Blue" style="background:#E3F3FF" title="Blue"><img loading="lazy" decoding="async" src="art/textures/ui_bucket_blue.png" alt="Blue" /></button>
-        <div class="mix-bowl" id="paint-mix-bowl" aria-label="Color Mixer">
-          <span class="mix-dot" id="mix-slot-a"></span>
-          <span>+</span>
-          <span class="mix-dot" id="mix-slot-b"></span>
-          <span>=</span>
-          <span class="mix-dot" id="mix-slot-out"></span>
-        </div>
-      </div>
-      <div class="tray-divider paint-divider"></div>
-      <div class="paint-group secondary-group">
-        <button class="swatch" data-paint="playerOrange" data-name="Orange" style="background:#FF8C42" title="Orange"></button>
-        <button class="swatch" data-paint="playerGreen" data-name="Green" style="background:#4CC764" title="Green"></button>
-        <button class="swatch" data-paint="playerPurple" data-name="Purple" style="background:#9B6BFF" title="Purple"></button>
-      </div>
+        <button class="paint-swatch active" data-color="red" data-name="Red" style="background:#E84A43" title="Red" aria-label="Red"></button>
+        <button class="paint-swatch" data-color="orange" data-name="Orange" style="background:#FF8C42" title="Orange" aria-label="Orange"></button>
+        <button class="paint-swatch" data-color="yellow" data-name="Yellow" style="background:#F6C844" title="Yellow" aria-label="Yellow"></button>
+        <button class="paint-swatch" data-color="green" data-name="Green" style="background:#4CC764" title="Green" aria-label="Green"></button>
+        <button class="paint-swatch" data-color="sky" data-name="Sky Blue" style="background:#3B9AE1" title="Sky Blue" aria-label="Sky Blue"></button>
+        <button class="paint-swatch" data-color="purple" data-name="Purple" style="background:#9B6BFF" title="Purple" aria-label="Purple"></button>
+        <button class="paint-swatch" data-color="pink" data-name="Pink" style="background:#FF6FB5" title="Pink" aria-label="Pink"></button>
+        <button class="paint-swatch" data-color="mint" data-name="Mint" style="background:#7FE3CF" title="Mint" aria-label="Mint"></button>
+        <div class="paint-divider"></div>
+        <button class="paint-all-btn" id="btn-paint-all" title="Paint the whole car">🎨 All</button>
     </div>
 
     <!-- Style Sub-Tab 2: Wheels + Speed Tier (Low Side Camera Focus) -->
@@ -1487,6 +1521,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=57"></script>
+  <script type="module" src="src/game.js?v=58"></script>
 </body>
 </html>

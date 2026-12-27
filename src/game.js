@@ -655,6 +655,7 @@ function setGarageTab(tab) {
   document.querySelectorAll('.dock-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.garage-subtray').forEach((p) => p.classList.toggle('active', p.dataset.panel === tab));
   document.body.classList.toggle('garage-paint-tab', tab === 'paint');
+  document.body.classList.toggle('garage-hide-banner', tab === 'tire' || tab === 'fix');
   if (tab === 'wash') {
     if (sim.player.dirt < 0.35) {
       setPlayerDirt(sim, 0.65);

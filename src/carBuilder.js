@@ -605,6 +605,85 @@ export function updateCarRig(rig, { wheelSpin = 0, steer = 0, turnSignal = 'none
   }
 }
 
+// === v60 Wave 2B: headlight wink ===
+// Rig's car_player.glb has no separate headlight nodes (the round lamps are baked into
+// car_static_5), so we add two soft glow discs named headlight_l / headlight_r right on
+// top of the lamps. If a future GLB ships real headlight_l/headlight_r nodes, those are
+// flashed too.
+function makeHeadlightGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grd.addColorStop(0, 'rgba(255,255,240,1)');
+  grd.addColorStop(0.35, 'rgba(255,246,190,0.95)');
+  grd.addColorStop(0.7, 'rgba(255,226,110,0.45)');
+  grd.addColorStop(1, 'rgba(255,220,90,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+let headlightGlowTex = null;
+
+export function ensureHornHeadlights(rig) {
+  if (!rig || !rig.root || rig.hornHeadlights) return rig?.hornHeadlights || null;
+  const named = ['headlight_l', 'headlight_r'].map((n) => rig.root.getObjectByName(n)).filter(Boolean);
+  const lampMesh = rig.root.getObjectByName('car_static_5');
+  const glows = [];
+  if (lampMesh || !named.length) {
+    if (!headlightGlowTex) headlightGlowTex = makeHeadlightGlowTexture();
+    let cx = 0.47, cy = 0.67, cz = -1.6;
+    if (lampMesh) {
+      lampMesh.geometry.computeBoundingBox();
+      const bb = lampMesh.geometry.boundingBox;
+      cy = (bb.min.y + bb.max.y) / 2;
+      cz = bb.min.z - 0.015;
+      cx = Math.max(0.3, (bb.max.x - bb.min.x) * 0.34);
+    }
+    for (const [name, sx] of [['headlight_l', -1], ['headlight_r', 1]]) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.5, 0.5),
+        new THREE.MeshBasicMaterial({ map: headlightGlowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+      );
+      m.name = named.length ? name + '_glow' : name;
+      m.rotation.y = Math.PI; // face the front (-Z)
+      m.position.set(sx * cx, cy, cz);
+      m.visible = false;
+      m.renderOrder = 3;
+      rig.root.add(m);
+      glows.push(m);
+    }
+  }
+  for (const n of named) {
+    n.traverse((o) => { if (o.isMesh && o.material) o.material = o.material.clone(); });
+  }
+  rig.hornHeadlights = { glows, named, level: 0 };
+  return rig.hornHeadlights;
+}
+
+// level 0..1 brightness of the wink
+export function setHeadlightWink(rig, level = 0) {
+  const h = rig && rig.hornHeadlights;
+  if (!h) return;
+  const L = Math.max(0, Math.min(1, level));
+  h.level = L;
+  for (const m of h.glows) {
+    m.visible = L > 0.01;
+    m.material.opacity = L;
+    const sc = 0.75 + 0.55 * L;
+    m.scale.set(sc, sc, 1);
+  }
+  for (const n of h.named) {
+    n.traverse((o) => {
+      if (o.isMesh && o.material && 'emissiveIntensity' in o.material) {
+        if (o.material.emissive) o.material.emissive.setHex(0xFFF4B0);
+        o.material.emissiveIntensity = 0.2 + L * 3.5;
+      }
+    });
+  }
+}
 export async function loadCarOrFallback(glbUrl, kind, paintHex) {
   try {
     const head = await fetch(glbUrl, { method: 'HEAD' });

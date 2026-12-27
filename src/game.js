@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=59';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=60';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -13,12 +13,13 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=59';
-import { createGarageUnit2 } from './garageUnit2.js?v=59';
-import { createGaragePaint } from './garagePaint.js?v=59';
+  ensureHornHeadlights, setHeadlightWink,
+} from './carBuilder.js?v=60';
+import { createGarageUnit2 } from './garageUnit2.js?v=60';
+import { createGaragePaint } from './garagePaint.js?v=60';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=59';
-import { createAudio } from './audio.js?v=59';
+import { buildWorld, THEMES } from './worldBuilder.js?v=60';
+import { createAudio } from './audio.js?v=60';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -70,7 +71,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=59'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=60'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -521,7 +522,7 @@ function updateWashUI() {
 }
 
 const CHECKUP_TABS = new Set(['wash', 'air', 'tire', 'fix']);
-const STYLE_TABS = new Set(['paint', 'wheels', 'driver', 'worlds']);
+const STYLE_TABS = new Set(['paint', 'wheels', 'driver', 'worlds', 'horn']);
 let activeGarageMode = 'checkup'; // 'checkup' | 'style'
 let lastCheckupTab = 'wash';
 let lastStyleTab = 'paint';
@@ -834,6 +835,77 @@ function hopCar(strength = 0.24) {
   carBounceVel = Math.max(carBounceVel, strength);
 }
 
+// === v60 Wave 2B: Horn & Sound Studio ===
+const HORN_IDS = ['duck', 'rev', 'giggle', 'yawn'];
+let equippedHorn = null;
+const hornFx = { t: -1, dur: 1.0 };
+ensureHornHeadlights(playerRig);
+
+function syncHornButtons() {
+  document.querySelectorAll('.horn-pick-btn').forEach((b) => b.classList.toggle('active', b.dataset.horn === equippedHorn));
+}
+
+function triggerHornFx() {
+  hornFx.t = 0;
+  hopCar(0.5);
+  const front = new THREE.Vector3(sim.player.x - Math.sin(sim.player.heading) * 1.7, 0.95, sim.player.z - Math.cos(sim.player.heading) * 1.7);
+  for (let i = 0; i < 5; i++) spawnFairySparkle(front);
+}
+
+// Play + equip a horn from the 🎺 tab (tap always plays, even re-tapping the active one).
+function chooseHorn(id, btn) {
+  if (!HORN_IDS.includes(id)) return;
+  equippedHorn = id;
+  audio.setHornStyle(id);
+  audio.playHorn(id);
+  saveCarBuild({ horn: id });
+  syncHornButtons();
+  triggerHornFx();
+  if (btn) {
+    btn.classList.remove('honking');
+    void btn.offsetWidth;
+    btn.classList.add('honking');
+    const r = btn.getBoundingClientRect();
+    spawnSplatter(r.left + r.width / 2, r.top + r.height / 2, 0xFFD93D, 8);
+  }
+  recordSkill('Horn & Sound Studio');
+}
+
+// Live horn while driving (Horn button, Space, remote phone, tapping the car).
+function honkLiveHorn() {
+  audio.playHorn();
+  triggerHornFx();
+}
+
+// Per-frame playful bounce + tilt + headlight wink.
+function updateHornFx(dt) {
+  if (hornFx.t < 0) return;
+  hornFx.t += dt;
+  const t = hornFx.t;
+  if (t >= hornFx.dur) {
+    hornFx.t = -1;
+    playerRig.root.rotation.z = 0;
+    setHeadlightWink(playerRig, 0);
+    return;
+  }
+  const decay = Math.max(0, 1 - t / hornFx.dur);
+  const hop = Math.abs(Math.sin(t * Math.PI * 2.6)) * 0.34 * decay;
+  playerRig.root.position.y += hop;
+  playerRig.root.rotation.z = Math.sin(t * Math.PI * 3.2) * 0.11 * decay;
+  // two bright winks: 0-0.18s and 0.30-0.50s
+  let wink = 0;
+  if (t < 0.18) wink = Math.sin((t / 0.18) * Math.PI);
+  else if (t > 0.30 && t < 0.52) wink = Math.sin(((t - 0.30) / 0.22) * Math.PI);
+  setHeadlightWink(playerRig, wink);
+}
+
+document.querySelectorAll('.horn-pick-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    chooseHorn(btn.dataset.horn, btn);
+  });
+});
+
 function spawnBubbles(x, y, count = 8) {
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
@@ -1091,7 +1163,7 @@ window.addEventListener('pointerup', (e) => {
     garagePaint.tap(e.clientX, e.clientY);
   } else if (isSpinningCar && !spinMoved && garageOpen) {
     // Sago Mini style: tapping the car anytime plays a silly horn + bouncy hop!
-    audio.playHorn();
+    honkLiveHorn();
     hopCar(0.28);
     spawnSplatter(e.clientX, e.clientY, 0xFFD93D, 10);
   }
@@ -1251,7 +1323,7 @@ bindPedal('btn-brake', () => {
 document.getElementById('btn-horn').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audio.unlock();
-  audio.playHorn();
+  honkLiveHorn();
   if (mountedDriver) mountedDriver.cheerTimer = 1.2;
 });
 btnGuide.addEventListener('click', () => {
@@ -1265,7 +1337,7 @@ btnGuide.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
-  if (e.code === 'Space') { audio.unlock(); audio.playHorn(); }
+  if (e.code === 'Space') { audio.unlock(); honkLiveHorn(); }
   if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !e.repeat) { audio.playGasRev(1.0); spawnExhaustPuff(2); }
   if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !e.repeat) { audio.playBrakeSound(sim.player.speed); }
   if (e.code === 'KeyG') btnGuide.click();
@@ -1410,6 +1482,11 @@ if (btnPaintAll) {
 
 // Restore saved car build on return visits
 const savedBuild = readSavedBuild();
+if (HORN_IDS.includes(savedBuild.horn)) {
+  equippedHorn = savedBuild.horn;
+  audio.setHornStyle(equippedHorn);
+}
+syncHornButtons();
 if (savedBuild.driver && savedBuild.driver !== 'driver_bear') {
   mountCharacter(playerRig, savedBuild.driver).then((m) => { if (m) mountedDriver = m; });
   document.querySelectorAll('#driver-row .choice-btn').forEach((b) => {
@@ -1712,7 +1789,7 @@ function connectWS(force = false) {
       remoteInput.brake = msg.brake ?? 0;
       if (msg.horn) {
         audio.unlock();
-        audio.playHorn();
+        honkLiveHorn();
         if (mountedDriver) mountedDriver.cheerTimer = 1.2;
       }
       if (msg.toggleGuide) btnGuide.click();
@@ -2186,6 +2263,7 @@ function animate(now) {
   playerRig.root.rotation.order = 'YXZ';
   playerRig.root.rotation.y = sim.player.heading;
   playerRig.root.rotation.x = sim.player.rampPitch || 0;
+  updateHornFx(dt);
   carBounceY += carBounceVel * dt * 8;
   carBounceVel -= carBounceY * dt * 28;
   carBounceVel *= Math.exp(-7 * dt);
@@ -2573,6 +2651,17 @@ function animate(now) {
       const camDist = isLandMobile ? 4.3 : 4.8;
       desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, 2.05, sim.player.z - Math.cos(orbit) * camDist);
       desiredLook.set(sim.player.x, 1.18, sim.player.z);
+    } else if (activeGarageTab === 'horn') {
+      // v60 Horn Studio: front 3/4 hero angle so toddlers see the headlight wink + bounce
+      const orbit = sim.player.heading + PAINT_HERO_ANGLE;
+      const camDist = isLandMobile ? 7.0 * 0.75 : (w <= 680 ? 8.0 : 5.8);
+      const camY = isLandMobile ? 2.05 : 2.35;
+      desiredCam.set(
+        sim.player.x - Math.sin(orbit) * camDist,
+        camY,
+        sim.player.z - Math.cos(orbit) * camDist
+      );
+      desiredLook.set(sim.player.x, 0.88, sim.player.z);
     } else if (activeGarageTab === 'paint') {
       // v58 Coloring Book: 3/4 front-side hero angle (~38°), landscape zoomed ~25% closer
       const orbit = sim.player.heading + PAINT_HERO_ANGLE + garageOrbitOffset + paintSpin.target;
@@ -2701,3 +2790,5 @@ window.__v59QA = () => ({
   rings: Object.fromEntries(['battery', 'spark', 'gear'].map((k) => { const s = playerRig.engineSlots?.[k]; const r = s && s.getObjectByName('engine_socket_ring_' + k); return [k, r ? r.name : null]; })),
   cam: camera.position.toArray().map((v) => +v.toFixed(2)),
 });
+
+window.__v60QA = () => ({ tab: activeGarageTab, mode: activeGarageMode, open: garageOpen, horn: equippedHorn, audioHorn: audio.getHornStyle(), hornFxT: +hornFx.t.toFixed(2), wink: playerRig.hornHeadlights ? +playerRig.hornHeadlights.level.toFixed(2) : null, glows: (playerRig.hornHeadlights?.glows || []).map((m) => m.name + '@' + m.position.toArray().map((v) => +v.toFixed(2)).join('/')), rootY: +playerRig.root.position.y.toFixed(3), rootRoll: +playerRig.root.rotation.z.toFixed(3), hoodLid: !!playerRig.hoodLid, saved: readSavedBuild().horn || null, driving: !garageOpen });

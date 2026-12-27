@@ -4,10 +4,10 @@
 const AUDIO_BASE = new URL('../art/audio/', import.meta.url);
 
 const CLIP_FILES = {
-  engineLow:  'engine_idle.mp3?v=59',
-  engineHigh: 'engine_loop.mp3?v=59',
+  engineLow:  'engine_idle.mp3?v=60',
+  engineHigh: 'engine_loop.mp3?v=60',
   horn:    'horn.mp3',
-  brake:   'brake.mp3?v=59',
+  brake:   'brake.mp3?v=60',
   bgm:     'bgm_ukulele.mp3',
   birds:   'amb_birds.mp3',
   waves:   'amb_waves.mp3',
@@ -510,8 +510,166 @@ export function createAudio() {
     }
   }
 
-  function playHorn() {
-    playSample('horn', { gain: 0.52, rate: 0.98 + Math.random() * 0.05 });
+  // === v60 Wave 2B: Horn & Sound Studio — 4 synthesized kid-friendly horns ===
+  const HORN_STYLES = ['duck', 'rev', 'giggle', 'yawn'];
+  let hornStyle = null; // null = classic horn sample (nothing equipped yet)
+  function setHornStyle(style) {
+    hornStyle = HORN_STYLES.includes(style) ? style : null;
+  }
+  function getHornStyle() { return hornStyle; }
+
+  function hornEnv(g, t0, dur, peak, attack = 0.015) {
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+    g.gain.setValueAtTime(peak, t0 + Math.max(attack, dur * 0.55));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
+
+  function synthDuckQuack(ac, t0) {
+    // Cheerful bouncy double-quack: sawtooth through a bandpass formant with fast pitch bend.
+    for (let i = 0; i < 2; i++) {
+      const t = t0 + i * 0.24;
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, t);
+      o.frequency.exponentialRampToValueAtTime(760, t + 0.045);
+      o.frequency.exponentialRampToValueAtTime(430, t + 0.19);
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.2;
+      bp.frequency.setValueAtTime(900, t);
+      bp.frequency.exponentialRampToValueAtTime(1900, t + 0.05);
+      bp.frequency.exponentialRampToValueAtTime(1050, t + 0.19);
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3200;
+      const g = ac.createGain();
+      hornEnv(g, t, 0.2, 0.34, 0.012);
+      o.connect(bp).connect(lp).connect(g).connect(masterGain);
+      o.start(t);
+      o.stop(t + 0.22);
+    }
+  }
+
+  function synthRaceRev(ac, t0) {
+    // Playful mini race-car double rev blip: warm triangle + soft sawtooth, pitch up-down-up.
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(700, t0);
+    lp.frequency.exponentialRampToValueAtTime(2200, t0 + 0.16);
+    lp.frequency.exponentialRampToValueAtTime(900, t0 + 0.34);
+    lp.frequency.exponentialRampToValueAtTime(2400, t0 + 0.52);
+    lp.Q.value = 0.8;
+    lp.connect(masterGain);
+    const sweep = (o) => {
+      o.frequency.setValueAtTime(95, t0);
+      o.frequency.exponentialRampToValueAtTime(260, t0 + 0.17);
+      o.frequency.exponentialRampToValueAtTime(120, t0 + 0.34);
+      o.frequency.exponentialRampToValueAtTime(300, t0 + 0.53);
+      o.frequency.exponentialRampToValueAtTime(150, t0 + 0.68);
+    };
+    const tri = ac.createOscillator(); tri.type = 'triangle'; sweep(tri);
+    const saw = ac.createOscillator(); saw.type = 'sawtooth'; sweep(saw);
+    const triG = ac.createGain(); triG.gain.value = 0.7;
+    const sawG = ac.createGain(); sawG.gain.value = 0.22;
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.exponentialRampToValueAtTime(0.36, t0 + 0.03);
+    env.gain.setValueAtTime(0.30, t0 + 0.30);
+    env.gain.exponentialRampToValueAtTime(0.38, t0 + 0.5);
+    env.gain.setValueAtTime(0.32, t0 + 0.58);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+    tri.connect(triG).connect(env);
+    saw.connect(sawG).connect(env);
+    env.connect(lp);
+    tri.start(t0); saw.start(t0);
+    tri.stop(t0 + 0.72); saw.stop(t0 + 0.72);
+  }
+
+  function synthGiggleChime(ac, t0) {
+    // Bright xylophone/bell giggle: 4 rapid bouncy pentatonic chimes with a tiny bell partial.
+    const notes = [1046.5, 1318.5, 1568.0, 1760.0];
+    notes.forEach((f, i) => {
+      const t = t0 + i * 0.11;
+      const o = ac.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f * 1.03, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+      const o2 = ac.createOscillator();
+      o2.type = 'triangle';
+      o2.frequency.setValueAtTime(f * 3.01, t);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.30, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      const g2 = ac.createGain();
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.exponentialRampToValueAtTime(0.05, t + 0.006);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(masterGain);
+      o2.connect(g2).connect(masterGain);
+      o.start(t); o.stop(t + 0.28);
+      o2.start(t); o2.stop(t + 0.14);
+    });
+  }
+
+  function synthSleepyYawn(ac, t0) {
+    // Comical gentle descending trombone/sine yawn with soft vibrato.
+    const dur = 1.05;
+    const o = ac.createOscillator();
+    o.type = 'sine';
+    const o2 = ac.createOscillator();
+    o2.type = 'triangle';
+    for (const osc of [o, o2]) {
+      osc.frequency.setValueAtTime(300, t0);
+      osc.frequency.exponentialRampToValueAtTime(420, t0 + 0.22);
+      osc.frequency.exponentialRampToValueAtTime(250, t0 + 0.7);
+      osc.frequency.exponentialRampToValueAtTime(175, t0 + dur);
+    }
+    const vib = ac.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.setValueAtTime(4.5, t0);
+    vib.frequency.linearRampToValueAtTime(6.0, t0 + dur);
+    const vibG = ac.createGain();
+    vibG.gain.setValueAtTime(0, t0);
+    vibG.gain.linearRampToValueAtTime(9, t0 + 0.35);
+    vibG.gain.linearRampToValueAtTime(5, t0 + dur);
+    vib.connect(vibG);
+    vibG.connect(o.frequency);
+    vibG.connect(o2.frequency);
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(600, t0);
+    lp.frequency.exponentialRampToValueAtTime(1500, t0 + 0.25);
+    lp.frequency.exponentialRampToValueAtTime(500, t0 + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.30, t0 + 0.18);
+    g.gain.setValueAtTime(0.28, t0 + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    const g2 = ac.createGain();
+    g2.gain.value = 0.25;
+    o.connect(lp);
+    o2.connect(g2).connect(lp);
+    lp.connect(g).connect(masterGain);
+    o.start(t0); o2.start(t0); vib.start(t0);
+    o.stop(t0 + dur + 0.02); o2.stop(t0 + dur + 0.02); vib.stop(t0 + dur + 0.02);
+  }
+
+  function playHorn(style) {
+    const pick = HORN_STYLES.includes(style) ? style : hornStyle;
+    if (!pick) {
+      playSample('horn', { gain: 0.52, rate: 0.98 + Math.random() * 0.05 });
+      return;
+    }
+    if (muted) return;
+    const ac = ensureContext();
+    if (!ac || !masterGain) return;
+    const t0 = ac.currentTime + 0.01;
+    if (pick === 'duck') synthDuckQuack(ac, t0);
+    else if (pick === 'rev') synthRaceRev(ac, t0);
+    else if (pick === 'giggle') synthGiggleChime(ac, t0);
+    else if (pick === 'yawn') synthSleepyYawn(ac, t0);
   }
 
   function playGasRev() {
@@ -693,6 +851,8 @@ export function createAudio() {
     setTheme,
     updateDriving,
     playHorn,
+    setHornStyle,
+    getHornStyle,
     playGasRev,
     playBrakeSound,
     playPaintStroke,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=58';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=59';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -13,12 +13,12 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js?v=58';
-import { createGarageUnit2 } from './garageUnit2.js?v=58';
-import { createGaragePaint } from './garagePaint.js?v=58';
+} from './carBuilder.js?v=59';
+import { createGarageUnit2 } from './garageUnit2.js?v=59';
+import { createGaragePaint } from './garagePaint.js?v=59';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=58';
-import { createAudio } from './audio.js?v=58';
+import { buildWorld, THEMES } from './worldBuilder.js?v=59';
+import { createAudio } from './audio.js?v=59';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -70,7 +70,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=58'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=59'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -234,22 +234,23 @@ function triggerPartSnap() {
 function closeHoodTray() {
   if (hoodFixTray) hoodFixTray.classList.remove('open');
 }
-const washDots = [
-  document.getElementById('wash-dot-1'),
-  document.getElementById('wash-dot-2'),
-  document.getElementById('wash-dot-3'),
-  document.getElementById('wash-dot-4'),
-];
 const stepDots = [1, 2, 3, 4].map((i) => document.getElementById('step-dot-' + i));
 const stepDotsEl = document.getElementById('garage-step-dots');
 
 // === Garage Unit 1 (v56): 4-angle wash + 1-by-1 tyre pump ===
 const WASH_SIDES = ['front', 'left', 'back', 'right'];
-const WASH_SIDE_DONE_AT = 0.78; // auto-finish a side at ~78% scrubbed (no speck chasing)
+const WASH_SIDE_DONE_AT = 0.75; // auto-finish a side at ~75% scrubbed (no speck chasing)
 let washSide = 0;
 let washSideProg = [0, 0, 0, 0];
 let washAllDone = false;
 let washLockUntil = 0;          // ignore scrubs while the camera orbits to the next side
+// v59 pacing: 1.1s celebration hold on the finished side/tyre, then a 1.2s ease-in-out camera glide.
+const CELEBRATE_HOLD_MS = 1100;
+const GLIDE_DUR = 1.2;
+let washCamSide = 0;            // side the camera frames (lags washSide during the celebration hold)
+let washAdvanceAt = 0;          // when the hold ends and the glide to the next side starts
+let washPendingSide = -1;
+let garageGlideT = -1;          // >= 0 while a timed 1.2s glide plays
 let washSpinT = -1;             // >= 0 while the celebratory 360° sparkle spin plays
 const WASH_SPIN_DUR = 2.6;
 
@@ -277,6 +278,10 @@ function resetAngleWash() {
   washLockUntil = 0;
   washSpinT = -1;
   washScrub = 0;
+  washCamSide = 0;
+  washAdvanceAt = 0;
+  washPendingSide = -1;
+  garageGlideT = -1;
 }
 
 function washSideOfSplatter(m) {
@@ -368,8 +373,10 @@ function addSideScrub(amount, x, y) {
       finishAngleWash();
       return;
     }
-    washSide = next;
-    washLockUntil = now + 850;
+    // Hold on the finished side for the celebration, then glide (see updateGaragePacing).
+    washPendingSide = next;
+    washAdvanceAt = now + CELEBRATE_HOLD_MS;
+    washLockUntil = now + CELEBRATE_HOLD_MS + GLIDE_DUR * 1000;
   }
   updateWashUI();
 }
@@ -416,14 +423,32 @@ function pumpActiveTyre(x, y) {
     audio.playStarChime(n + 2); // Ding!
     kidSay(n + '!', () => audio.playFairyChime());
     spawnSplatter(cx, cy, 0x22C55E, 14);
-    airAdvanceAt = performance.now() + 950;
+    airAdvanceAt = performance.now() + CELEBRATE_HOLD_MS;
   }
   syncTyrePumpUI();
+}
+
+function beginGarageGlide() {
+  garageGlideFromPos.copy(camPos);
+  garageGlideFromLook.copy(camLook);
+  garageGlideT = 0;
+}
+
+// After the 1.1s celebration hold, move the wash camera on to the next side and start the 1.2s glide.
+function updateWashAdvance() {
+  if (!washAdvanceAt || performance.now() < washAdvanceAt) return;
+  washAdvanceAt = 0;
+  washSide = washPendingSide;
+  washCamSide = washPendingSide;
+  washPendingSide = -1;
+  beginGarageGlide();
+  updateWashUI();
 }
 
 function updateTyrePumpSequence() {
   if (!airAdvanceAt || performance.now() < airAdvanceAt) return;
   airAdvanceAt = 0;
+  beginGarageGlide();
   if (tyreIdx < 3) {
     tyreIdx += 1;
   } else {
@@ -491,12 +516,6 @@ function scheduleHintHand() {
 }
 
 function updateWashUI() {
-  washDots.forEach((d, i) => {
-    if (!d) return;
-    const done = washAllDone || washSideProg[i] >= 1;
-    d.classList.toggle('lit', done);
-    d.classList.toggle('current', !washAllDone && i === washSide);
-  });
   if (btnRinseHose) btnRinseHose.classList.toggle('ready', !washAllDone);
   syncStepDots(activeGarageTab);
 }
@@ -613,6 +632,8 @@ function setGarageMode(mode, targetTab = null) {
 }
 
 function setGarageTab(tab) {
+  garageU2.cancelStationMotion(); // v59: never carry a mid-animation busy flag / timer across tabs
+  garageGlideT = -1;
   if (tab === 'parts') tab = 'wheels';
   if (tab === 'turbo') tab = 'air';
   activeGarageTab = tab;
@@ -652,6 +673,9 @@ function setGarageTab(tab) {
   } else if (tab === 'fix') {
     activeMiniGame = null;
     garageU2.resetFix();
+    // v59: pop the hood open right away, even when 4. Fix is tapped directly.
+    playerRig.hoodAngle = 1.15;
+    if (playerRig.hoodLid) playerRig.hoodLid.rotation.x = 1.15;
   } else {
     activeMiniGame = null;
   }
@@ -734,6 +758,8 @@ function setGarageOpen(open) {
   btnGarage.classList.toggle('active', open);
   setFirstPersonMode(playerRig, !open && cameraMode === 'first');
   if (!open) {
+    garageU2.cancelStationMotion();
+    garageGlideT = -1;
     activeMiniGame = null;
     isRubbingCar = false;
     isSpinningCar = false;
@@ -1887,6 +1913,8 @@ if (btnDbgCopy) {
 // Camera helper vectors
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
+const garageGlideFromPos = new THREE.Vector3();
+const garageGlideFromLook = new THREE.Vector3();
 const desiredCam = new THREE.Vector3();
 const _tmpWheelPos = new THREE.Vector3();
 const _tmpBayPos = new THREE.Vector3();
@@ -1972,6 +2000,20 @@ function spawnFairySparkle(pos) {
   scene.add(s);
   fairySparkles.push({ mesh: s, vy: 0.4 + Math.random() * 0.6, life: 0.65, maxLife: 0.65 });
 }
+
+// v59: Garage station lighting (tyre change + repair box)
+const garageStationPad = new THREE.Mesh(
+  new THREE.CircleGeometry(4.6, 48),
+  new THREE.MeshBasicMaterial({ color: 0xF8EBCF })
+);
+garageStationPad.rotation.x = -Math.PI / 2;
+garageStationPad.receiveShadow = true;
+garageStationPad.visible = false;
+scene.add(garageStationPad);
+const garageFillLight = new THREE.PointLight(0xFFF6E0, 0, 16, 1.2);
+scene.add(garageFillLight);
+const garageBayLight = new THREE.PointLight(0xFFFFFF, 0, 5, 1.4);
+scene.add(garageBayLight);
 
 // Lightweight 3D cartoon exhaust puffs when pressing Gas or revving in Garage
 const exhaustPuffs = [];
@@ -2231,6 +2273,7 @@ function animate(now) {
     }
   }
   if (garageOpen && activeGarageTab === 'air') updateTyrePumpSequence();
+  if (garageOpen && activeGarageTab === 'wash') updateWashAdvance();
   applyTyreAirVisuals(dt);
   if (washSpinT >= 0) {
     washSpinT += dt;
@@ -2240,6 +2283,19 @@ function animate(now) {
     }
   }
   updateRedLightCountdown();
+
+  // v59: soft local fill light + bright pad under the Tyre Change hub / open hood
+  const stationLit = Boolean(garageOpen && (activeGarageTab === 'tire' || activeGarageTab === 'fix'));
+  garageStationPad.visible = stationLit;
+  garageFillLight.intensity = stationLit ? 2.6 : 0;
+  garageBayLight.intensity = stationLit && activeGarageTab === 'fix' ? 2.2 : 0;
+  if (stationLit) {
+    garageStationPad.position.set(sim.player.x, 0.046, sim.player.z); // road ribbon sits at y=0.04
+    garageFillLight.position.set(sim.player.x, 3.2, sim.player.z - 2.2);
+    const bay = playerRig.engineBayAnchor;
+    if (bay) { bay.getWorldPosition(garageBayLight.position); garageBayLight.position.y += 1.1; }
+    else garageBayLight.position.set(sim.player.x, 2.2, sim.player.z - 1.2);
+  }
 
   const hoodShouldOpen = garageOpen && activeGarageTab === 'fix' && !garageU2.fixDone();
   updateCarHoodAndEngine(playerRig, {
@@ -2461,14 +2517,16 @@ function animate(now) {
       const sideSign = wx < 0 ? -1 : 1;
       const endSign = wz < 0 ? -1 : 1;
       desiredCam.set(wp.x + rx * sideSign * dist + fx * endSign * 0.85, wp.y + 0.56, wp.z + rz * sideSign * dist + fz * endSign * 0.85);
-      const lookOut = w <= 680 && !isLandMobile ? 0.55 : 0.25;
-      desiredLook.set(wp.x + rx * sideSign * lookOut + fx * endSign * 0.22, wp.y + 0.04, wp.z + rz * sideSign * lookOut + fz * endSign * 0.22);
+      // v59: look dead-center on the active tyre
+      desiredLook.set(wp.x, wp.y + 0.04, wp.z);
     } else if (activeGarageTab === 'wash' && !washAllDone) {
       // 4-angle wash: Front -> Left -> Back -> Right, smooth orbit to the active side
       const leftOff = leftSideSign() < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      const sideOff = [0, leftOff, Math.PI, -leftOff][washSide];
+      const sideOff = [0, leftOff, Math.PI, -leftOff][washCamSide];
       const orbit = sim.player.heading + sideOff;
-      const camDist = w <= 680 ? 6.6 : (isLandMobile ? 6.2 : 5.4);
+      // v59: portrait pulled back ~13% so the car edges never clip
+      const portraitWash = w <= 680 && !isLandMobile;
+      const camDist = portraitWash ? 7.5 : (w <= 680 ? 6.6 : (isLandMobile ? 6.2 : 5.4));
       const camY = isLandMobile ? 2.05 : 2.2;
       desiredCam.set(
         sim.player.x - Math.sin(orbit) * camDist,
@@ -2540,6 +2598,15 @@ function animate(now) {
     if (sim.time < 0.05 || camPos.lengthSq() < 0.1) {
       camPos.copy(desiredCam);
       camLook.copy(desiredLook);
+      garageGlideT = -1;
+    } else if (garageGlideT >= 0) {
+      // v59: slow ease-in-out glide (~1.2s) from the finished side/tyre to the next one
+      garageGlideT += dt;
+      const t = Math.min(1, garageGlideT / GLIDE_DUR);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      camPos.lerpVectors(garageGlideFromPos, desiredCam, e);
+      camLook.lerpVectors(garageGlideFromLook, desiredLook, e);
+      if (t >= 1) garageGlideT = -1;
     } else {
       const k = 1 - Math.exp(-6.5 * dt);
       camPos.lerp(desiredCam, k);
@@ -2624,3 +2691,12 @@ if (btnPaintRotate) {
 window.__rimQA = () => ['paint_rim_fl','paint_rim_fr','paint_rim_rl','paint_rim_rr'].map((n) => { const o = playerRig.root.getObjectByName(n); let hex = null; if (o) o.traverse((m) => { if (hex == null && m.isMesh && m.material && m.material.color) hex = m.material.color.getHex(); }); return hex; });
 window.__paintQA = () => ({ colors: garagePaint.getColors(), selected: garagePaint.getSelected().key, zones: garagePaint.available(), pts: garagePaint.zoneScreenPoints(), open: garageOpen, tab: activeGarageTab, orbit: +garageOrbitOffset.toFixed(3) });
 window.__garageQA = () => ({ tab: activeGarageTab, open: garageOpen, washSide, washSideProg: [...washSideProg], washAllDone, washSpinT, tyreIdx, tyrePumps: [...tyrePumps], airAllDone, dirt: sim.player.dirt, cam: camera.position.toArray().map((v) => +v.toFixed(2)), wheels: Object.fromEntries(Object.entries(playerRig.wheels || {}).map(([k, w]) => [k, w ? [+w.position.x.toFixed(2), +w.position.z.toFixed(2), +w.scale.y.toFixed(2)] : null])), redLightSec: sim.cfg.redLightSec, lights: (sim.roadEncounters?.lights || []).map((l) => ({ color: l.color, timer: +l.timer.toFixed(2) })), speed: +sim.player.speed.toFixed(2) });
+window.__v59QA = () => ({
+  tab: activeGarageTab, washSide, washCamSide, washSideProg: [...washSideProg], washAdvanceAt: washAdvanceAt ? Math.round(washAdvanceAt - performance.now()) : 0, glideT: +garageGlideT.toFixed(2),
+  tyreIdx, airAdvanceAt: airAdvanceAt ? Math.round(airAdvanceAt - performance.now()) : 0,
+  hoodAngle: +(playerRig.hoodAngle || 0).toFixed(3), hoodLidRot: playerRig.hoodLid ? +playerRig.hoodLid.rotation.x.toFixed(3) : null,
+  u2: garageU2.state(),
+  engineParts: Object.fromEntries(['battery', 'spark', 'gear'].map((k) => { const p = playerRig.engineParts?.[k]; return [k, p ? p.visible : null]; })),
+  rings: Object.fromEntries(['battery', 'spark', 'gear'].map((k) => { const s = playerRig.engineSlots?.[k]; const r = s && s.getObjectByName('engine_socket_ring_' + k); return [k, r ? r.name : null]; })),
+  cam: camera.position.toArray().map((v) => +v.toFixed(2)),
+});

@@ -43,7 +43,7 @@ export function createGarageUnit2(ctx) {
   }
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl(`props/${name}.glb?v=58`), (gltf) => {
+      loader.load(artUrl(`props/${name}.glb?v=59`), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
@@ -101,6 +101,25 @@ export function createGarageUnit2(ctx) {
     [0xFF595E, 0xFFCA3A, 0x8AC926, 0x1982C4, 0x9B6BFF].forEach((c) => ctx.spawnSplatter(cx, cy, c, 8));
     ctx.spawnBubbles(cx, cy, 18);
   }
+  // v59 tab-switch guard: every delayed station step goes through later() so it can be cancelled.
+  const pendingTimers = new Set();
+  function later(fn, ms) {
+    const id = setTimeout(() => { pendingTimers.delete(id); fn(); }, ms);
+    pendingTimers.add(id);
+  }
+  function cancelStationMotion() {
+    for (const id of pendingTimers) clearTimeout(id);
+    pendingTimers.clear();
+    tweens.length = 0;
+    tire.busy = false;
+    fix.busy = false;
+    tire.wrenchSpin = 0;
+    fix.wrenchSpin = 0;
+    if (fix.wrench) fix.wrench.visible = false;
+    for (const f of fix.flying) scene.remove(f);
+    fix.flying.clear();
+  }
+
   function wobble(el) {
     if (!el) return;
     el.classList.remove('u2-wobble');
@@ -347,7 +366,7 @@ export function createGarageUnit2(ctx) {
       ctx.spawnSplatter(s.x, s.y, 0xFFD93D, 10);
       tire.matched.add(key);
       if (tire.matched.size >= 3) {
-        setTimeout(() => {
+        later(() => {
           tire.beat = 'done';
           tire.busy = false;
           celebrate();
@@ -372,13 +391,17 @@ export function createGarageUnit2(ctx) {
   const btnTireNext = document.getElementById('btn-tire-next');
 
   function syncTireUI() {
-    if (!tireTitle || !btnTireAction) return;
+    if (!btnTireAction) return; // v59: prompt text removed (zero-text UI)
     const b = tire.beat;
     btnTireAction.style.display = (b === 'match') ? 'none' : '';
     if (tireNutRow) tireNutRow.style.display = (b === 'match') ? 'flex' : 'none';
     if (btnTireNext) btnTireNext.style.display = (b === 'done') ? '' : 'none';
     btnTireAction.className = 'fix-action-btn ' + (b === 'pop' ? 'beat1' : b === 'swap' ? 'beat2' : 'done');
-    if (b === 'pop') {
+    if (b === 'pop') btnTireAction.textContent = '🔧 Unscrew!';
+    else if (b === 'swap') btnTireAction.textContent = '🛞 New Tire!';
+    if (!tireTitle || !tireSub) {
+      // zero-text: nothing to write
+    } else if (b === 'pop') {
       tireTitle.textContent = `1. Pop off the 3 lug nuts! (${tire.popped.size}/3)`;
       tireSub.textContent = 'Tap the lug nuts or the button';
       btnTireAction.textContent = '🔧 Unscrew!';
@@ -483,6 +506,7 @@ export function createGarageUnit2(ctx) {
     busy: false,
     installed: new Set(),
     wrenchSpin: 0,
+    flying: new Set(),
   };
   fix.root.name = 'garage_u2_repair_box';
   fix.root.visible = false;
@@ -542,6 +566,8 @@ export function createGarageUnit2(ctx) {
       if (tp) { tp.visible = true; tp.scale.setScalar(1); }
       const sp = fix.slotParts[k];
       if (sp) { sp.visible = false; sp.position.set(0, 0, 0); }
+      const built = partOf(k);
+      if (built && built.userData.seatY != null) built.position.y = built.userData.seatY;
     }
     syncFixUI();
   }
@@ -554,12 +580,15 @@ export function createGarageUnit2(ctx) {
   function activeFixKey() { return PART_KEYS[fix.idx] || null; }
 
   function syncFixUI() {
-    if (!fixTitle || !btnFixAction) return;
+    if (!btnFixAction) return; // v59: prompt text removed (zero-text UI)
     const done = fix.phase === 'done';
     if (fixPartRow) fixPartRow.style.display = done ? 'none' : 'flex';
     btnFixAction.style.display = (fix.phase === 'tighten' || done) ? '' : 'none';
     btnFixAction.className = 'fix-action-btn ' + (done ? 'done' : 'beat2');
-    if (fix.phase === 'pick') {
+    if (!fixTitle || !fixSub) {
+      if (fix.phase === 'tighten') btnFixAction.textContent = '🔧 Tighten!';
+      else if (fix.phase === 'done') btnFixAction.textContent = '🔁 Fix Again';
+    } else if (fix.phase === 'pick') {
       const k = activeFixKey();
       fixTitle.textContent = `Put in the ${PART_NAMES[k]}! (${fix.installed.size}/3)`;
       fixSub.textContent = 'Tap the matching part in the Repair Box';
@@ -597,6 +626,10 @@ export function createGarageUnit2(ctx) {
     // fly a temp clone from tray to slot in world space
     const fly = src.clone(true);
     scene.add(fly);
+    fix.flying.add(fly);
+    const flyScale0 = fly.scale.x;
+    // v59: toolbox pieces are bigger than the shaped pockets; shrink as they fly in
+    const flyScaleEnd = flyScale0 * (key === 'spark' ? 0.8 : 0.45);
     src.getWorldPosition(tmpV);
     fly.position.copy(tmpV);
     fly.quaternion.copy(src.getWorldQuaternion(new THREE.Quaternion()));
@@ -608,13 +641,20 @@ export function createGarageUnit2(ctx) {
       tmpV2.y += 0.02;
       fly.position.lerpVectors(start, tmpV2, e);
       fly.position.y += Math.sin(e * Math.PI) * 0.7;
+      fly.scale.setScalar(flyScale0 + (flyScaleEnd - flyScale0) * e);
     }, () => {
       scene.remove(fly);
-      if (dst) {
-        dst.visible = true;
-        dst.position.set(0, 0.35, 0);
-        tween(0.22, (e) => { dst.position.y = 0.35 * (1 - e); }, () => { dst.position.y = 0; });
+      fix.flying.delete(fly);
+      // v59: seat Rig's built-in engine_part_* mesh, vertex-fitted to the shaped pocket
+      const built = partOf(key);
+      if (built) {
+        built.visible = true;
+        const baseY = built.userData.seatY ?? built.position.y;
+        built.userData.seatY = baseY;
+        built.position.y = baseY + 0.12;
+        tween(0.22, (e) => { built.position.y = baseY + 0.12 * (1 - e); }, () => { built.position.y = baseY; });
       }
+      if (dst) dst.visible = false;
       fix.phase = 'tighten';
       fix.busy = false;
       const s = screenOf(slot);
@@ -640,7 +680,7 @@ export function createGarageUnit2(ctx) {
     }
     fix.wrenchSpin = Math.PI * 4;
     try { audio.playWrenchClick(2); } catch {}
-    setTimeout(() => {
+    later(() => {
       try { audio.playFairyChime(); } catch {}
       const s = screenOf(slot);
       ctx.spawnSplatter(s.x, s.y, 0xFFD93D, 10);
@@ -686,7 +726,10 @@ export function createGarageUnit2(ctx) {
     const slots = Object.fromEntries(PART_KEYS.map((k) => [k, slotOf(k)]));
     const parts = Object.fromEntries(PART_KEYS.map((k) => [k, partOf(k)]));
     if (!active) {
-      for (const k of PART_KEYS) if (fix.slotParts[k]) fix.slotParts[k].visible = false;
+      for (const k of PART_KEYS) {
+        if (fix.slotParts[k]) fix.slotParts[k].visible = false;
+        if (parts[k]) parts[k].visible = true;
+      }
       if (fix.wrench) fix.wrench.visible = false;
       return;
     }
@@ -694,10 +737,9 @@ export function createGarageUnit2(ctx) {
     // During the repair the bay starts empty; original parts come back once the hood closes.
     const repairing = fix.phase !== 'done';
     for (const k of PART_KEYS) {
-      if (parts[k]) parts[k].visible = !repairing;
-      const sp = fix.slotParts[k];
-      if (sp && repairing) sp.visible = fix.installed.has(k) || (fix.phase === 'tighten' && k === activeFixKey());
-      if (sp && !repairing) sp.visible = false;
+      const seated = fix.installed.has(k) || (fix.phase === 'tighten' && k === activeFixKey());
+      if (parts[k]) parts[k].visible = !repairing || seated;
+      if (fix.slotParts[k]) fix.slotParts[k].visible = false;
       const ring = fix.rings[k];
       const slot = slots[k];
       const isActive = repairing && k === activeFixKey();
@@ -711,8 +753,8 @@ export function createGarageUnit2(ctx) {
       }
       if (ring && ring.material && 'emissive' in ring.material) {
         ring.material.emissive.setHex(isActive ? 0x7CFFB2 : (fix.installed.has(k) || !repairing ? 0x34C759 : 0x2AAE9C));
-        ring.material.emissiveIntensity = isActive ? 0.9 + 0.9 * Math.abs(Math.sin(time * 7)) : 0.25;
-        const p = isActive ? 1 + Math.sin(time * 7) * 0.06 : 1;
+        ring.material.emissiveIntensity = isActive ? 1.4 + 1.2 * Math.abs(Math.sin(time * 7)) : 0.35;
+        const p = isActive ? 1 + Math.sin(time * 7) * 0.1 : 1;
         ring.scale.setScalar(p);
       }
       const tp = fix.trayParts[k];
@@ -734,6 +776,7 @@ export function createGarageUnit2(ctx) {
   return {
     tire,
     fix,
+    cancelStationMotion,
     resetTire,
     resetFix,
     tireTap,

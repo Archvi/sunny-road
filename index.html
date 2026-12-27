@@ -1098,6 +1098,25 @@
       .hold-pump-btn { padding: 9px 15px; font-size: 14px; }
       .fix-action-btn { padding: 8px 13px; font-size: 13px; }
     }
+
+    /* === v59 Garage polish: zero-text pulsing green Next button + Spark Plug icon === */
+    .next-step-pill.next-go-pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-width: 104px; min-height: 56px; padding: 6px 16px;
+      border: 3px solid #fff; border-radius: 999px;
+      background: linear-gradient(180deg, #34D058, #16A34A);
+      box-shadow: 0 6px 16px rgba(22,163,74,0.38);
+      animation: nextGoPulse 1.1s infinite ease-in-out;
+    }
+    .next-go-pill .next-go-icon { font-size: 38px; line-height: 1; pointer-events: none; }
+    .next-go-pill .next-go-arrow { font-size: 34px; line-height: 1; font-weight: 900; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.18); }
+    @keyframes nextGoPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09); } }
+    .fix-part-btn .spark-plug-svg { width: 54px; height: 54px; pointer-events: none; }
+    @media (max-height: 440px) {
+      .next-step-pill.next-go-pill { min-width: 92px; min-height: 48px; padding: 4px 12px; }
+      .next-go-pill .next-go-icon { font-size: 32px; }
+      .next-go-pill .next-go-arrow { font-size: 28px; }
+    }
     /* === Garage Unit 2 (v57): Tyre Change + Repair Box === */
     .checkup-step-row { flex-wrap: nowrap; }
     .tire-nut-row, .fix-part-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
@@ -1282,15 +1301,9 @@
     </div>
     <!-- Tab 1: Mud-to-Sparkle Wash -->
     <div class="garage-subtray active" data-panel="wash">
-      <div class="wash-dots" aria-label="Soap Scrub Progress">
-        <span class="wash-dot" id="wash-dot-1">🫧</span>
-        <span class="wash-dot" id="wash-dot-2">🫧</span>
-        <span class="wash-dot" id="wash-dot-3">🫧</span>
-        <span class="wash-dot" id="wash-dot-4">🫧</span>
-      </div>
       <button id="btn-rinse-hose" class="big-action-pill hose"><img loading="lazy" decoding="async" src="art/textures/ui_tool_hose.png" alt="" style="width:28px;height:28px;object-fit:contain;" /> Rinse!</button>
       <button id="btn-splash-mud" class="big-action-pill mud">🟤 Mud!</button>
-      <button class="next-step-pill" data-jump-tab="air">Next: Air →</button>
+      <button class="next-step-pill next-go-pill" data-jump-tab="air" aria-label="Next: Air"><span class="next-go-icon">🛞</span><span class="next-go-arrow">➔</span></button>
     </div>
 
     <!-- Checkup Step 2: Close-Up Tire Pump -->
@@ -1304,37 +1317,38 @@
           <img loading="lazy" decoding="async" src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
           <span id="hold-pump-text">PUMP!</span>
         </button>
-        <button class="next-step-pill" data-jump-tab="tire">Next: Tire →</button>
+        <button class="next-step-pill next-go-pill" data-jump-tab="tire" aria-label="Next: Tire"><span class="next-go-icon">🛞</span><span class="next-go-arrow">➔</span></button>
       </div>
     </div>
 
     <!-- Checkup Step 3 (v57): Tyre Change + 3-Shape Lug Nut Matching -->
     <div class="garage-subtray" data-panel="tire">
       <div class="task-card">
-        <div class="fix-prompt-col">
-          <div class="fix-step-title beat1" id="tire-step-title">1. Pop off the 3 lug nuts! (0/3)</div>
-          <div class="fix-step-sub" id="tire-step-sub">Tap the lug nuts or the button</div>
-        </div>
         <button id="btn-tire-action" class="fix-action-btn beat1">🔧 Unscrew!</button>
         <div class="tire-nut-row" id="tire-nut-row" style="display:none">
           <button class="tire-nut-btn nut-circle" data-nut="circle" aria-label="Red circle lug nut"><span class="nut-shape">●</span></button>
           <button class="tire-nut-btn nut-triangle" data-nut="triangle" aria-label="Blue triangle lug nut"><span class="nut-shape">▲</span></button>
           <button class="tire-nut-btn nut-star" data-nut="star" aria-label="Yellow star lug nut"><span class="nut-shape">★</span></button>
         </div>
-        <button class="next-step-pill" id="btn-tire-next" data-jump-tab="fix" style="display:none">Next: Fix →</button>
+        <button class="next-step-pill next-go-pill" id="btn-tire-next" data-jump-tab="fix" aria-label="Next: Fix" style="display:none"><img loading="lazy" decoding="async" src="art/textures/ui_tool_wrench.png" alt="" /><span class="next-go-arrow">➔</span></button>
       </div>
     </div>
 
     <!-- Checkup Step 4 (v57): Under-the-Hood 3-Piece Repair Box -->
     <div class="garage-subtray" data-panel="fix">
       <div class="task-card">
-        <div class="fix-prompt-col">
-          <div class="fix-step-title beat1" id="fix-step-title">Put in the Battery! (0/3)</div>
-          <div class="fix-step-sub" id="fix-step-sub">Tap the matching part in the Repair Box</div>
-        </div>
         <div class="fix-part-row" id="fix-part-row">
           <button class="fix-part-btn" data-part="battery" aria-label="Battery"><img loading="lazy" decoding="async" src="art/textures/ui_part_battery.png" alt="Battery" /><span>🔋</span></button>
-          <button class="fix-part-btn" data-part="spark" aria-label="Spark Plug"><img loading="lazy" decoding="async" src="art/textures/ui_part_spark.png" alt="Spark Plug" /><span>⚡</span></button>
+          <button class="fix-part-btn" data-part="spark" aria-label="Spark Plug"><svg class="spark-plug-svg" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <rect x="27" y="3" width="10" height="9" rx="3" fill="#B8C0CC" stroke="#6B7280" stroke-width="1.5"/>
+            <rect x="22" y="11" width="20" height="24" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+            <path d="M23 17h18M23 22h18M23 27h18" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round"/>
+            <polygon points="18,36 24,33 40,33 46,36 46,43 40,46 24,46 18,43" fill="#9CA3AF" stroke="#4B5563" stroke-width="1.8" stroke-linejoin="round"/>
+            <rect x="26" y="46" width="12" height="8" fill="#D1D5DB" stroke="#6B7280" stroke-width="1.5"/>
+            <path d="M27 48.5h10M27 51.5h10" stroke="#6B7280" stroke-width="1.2"/>
+            <rect x="30" y="54" width="4" height="6" rx="1" fill="#6B7280"/>
+            <path d="M50 40l-6 9h5l-4 9 9-11h-5z" fill="#FFD23F" stroke="#F59E0B" stroke-width="1.2" stroke-linejoin="round"/>
+          </svg></button>
           <button class="fix-part-btn" data-part="gear" aria-label="Gear"><img loading="lazy" decoding="async" src="art/textures/ui_part_gear.png" alt="Gear" /><span>⚙️</span></button>
         </div>
         <button id="btn-fix-action" class="fix-action-btn beat2" style="display:none">
@@ -1521,6 +1535,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=58"></script>
+  <script type="module" src="src/game.js?v=59"></script>
 </body>
 </html>

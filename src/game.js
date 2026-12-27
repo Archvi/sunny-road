@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=66';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=67';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -11,18 +11,19 @@ import {
   setCarPaint,
   setCarDecal,
   setCarWheelSize,
+  setFlatTyre,
   setCarDirt,
   setFirstPersonMode,
   ensureHornHeadlights, setHeadlightWink,
-} from './carBuilder.js?v=66';
-import { createGarageUnit2 } from './garageUnit2.js?v=66';
-import { createGaragePaint } from './garagePaint.js?v=66';
-import { createGarageWave2 } from './garageWave2.js?v=66';
-import { createGarageWeather, WEATHERS } from './garageWeather.js?v=66';
-import { createGarageWave3 } from './garageWave3.js?v=66';
+} from './carBuilder.js?v=67';
+import { createGarageUnit2 } from './garageUnit2.js?v=67';
+import { createGaragePaint } from './garagePaint.js?v=67';
+import { createGarageWave2 } from './garageWave2.js?v=67';
+import { createGarageWeather, WEATHERS } from './garageWeather.js?v=67';
+import { createGarageWave3 } from './garageWave3.js?v=67';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=66';
-import { createAudio } from './audio.js?v=66';
+import { buildWorld, THEMES } from './worldBuilder.js?v=67';
+import { createAudio } from './audio.js?v=67';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -74,7 +75,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=66'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=67'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -557,7 +558,17 @@ function updateTyrePumpSequence() {
   syncTyrePumpUI();
 }
 
-// Per-tyre squash: unpumped tyres look low/squished in the Air tab and plump up as they are pumped.
+// v67 realistic flat tyre: the rim stays perfectly round; only the lower rubber flattens
+// onto the ground and bulges, and the axle drops. flatness 0 = full, 1 = flat.
+const tyreFlatShown = [0, 0, 0, 0];
+function tyreRestAxleY(k) {
+  const s = playerRig.wheelScaleBase ?? 1.0;
+  return (playerRig.wheelBaseY?.[k] ?? playerRig.baseWheelR ?? 0.38) + (playerRig.baseWheelR ?? 0.38) * (s - 1.0);
+}
+function tyreFlatness(i) {
+  if (airAllDone) return 0;
+  return 1 - tyrePumps[i] / PUMPS_PER_TYRE;
+}
 function applyTyreAirVisuals(dt) {
   const inAir = garageOpen && activeGarageTab === 'air';
   const baseS = playerRig.wheelScaleBase ?? 1.0;
@@ -567,9 +578,18 @@ function applyTyreAirVisuals(dt) {
     tyreBounceVel[i] *= Math.exp(-8 * dt);
     if (Math.abs(tyreBounce[i]) < 0.002 && Math.abs(tyreBounceVel[i]) < 0.002) { tyreBounce[i] = 0; tyreBounceVel[i] = 0; }
   }
+  const pump = playerRig.root.getObjectByName('toy_air_pump');
+  if (pump && pump.userData.sagQuat) { pump.quaternion.copy(pump.userData.sagQuat); pump.userData.sagQuat = null; }
   if (!inAir) {
     if (playerRig._tyreAirVisual) {
-      for (const w of Object.values(playerRig.wheels)) if (w) w.scale.setScalar(baseS);
+      TYRE_ORDER.forEach((k) => {
+        const w = playerRig.wheels && playerRig.wheels[k];
+        if (!w) return;
+        w.scale.setScalar(baseS);
+        if (w.userData.sagBase) { w.position.x = w.userData.sagBase[0]; w.position.z = w.userData.sagBase[1]; }
+        if (w.userData.sagQuat) w.quaternion.copy(w.userData.sagQuat);
+        setFlatTyre(w, 0, tyreRestAxleY(k), 0);
+      });
       playerRig._tyreAirVisual = false;
     }
     return;
@@ -578,15 +598,59 @@ function applyTyreAirVisuals(dt) {
   TYRE_ORDER.forEach((k, i) => {
     const w = playerRig.wheels && playerRig.wheels[k];
     if (!w) return;
-    const fill = airAllDone ? 1 : tyrePumps[i] / PUMPS_PER_TYRE;
-    const low = (1 - fill) * 0.34;
-    const b = tyreBounce[i];
-    w.scale.set(
-      baseS * (1 + low * 0.16 + b * 0.10),
-      baseS * (1 - low + b * 0.16),
-      baseS * (1 + low * 0.16 + b * 0.10),
-    );
+    // Undo last frame's sag compensation so the drop is computed from the true wheel spot.
+    if (w.userData.sagBase) {
+      w.position.x = w.userData.sagBase[0];
+      w.position.z = w.userData.sagBase[1];
+    }
+    if (w.userData.sagQuat) w.quaternion.copy(w.userData.sagQuat);
+    w.scale.setScalar(baseS);
+    // Pump bounce briefly rounds the tyre out a touch past its current fill.
+    const f = Math.max(0, Math.min(1, tyreFlatness(i) - tyreBounce[i] * 0.10));
+    tyreFlatShown[i] = f;
+    setFlatTyre(w, f, tyreRestAxleY(k), 0);
+    w.userData.sagBase = [w.position.x, w.position.z];
   });
+}
+
+// Body sag: tilt the whole car toward the flat corner(s), then keep the wheels (and the
+// pump standing beside them) upright and planted, so only the body leans.
+const _sagQ = new THREE.Quaternion();
+const _sagE = new THREE.Euler();
+const _sagV = new THREE.Vector3();
+let sagRollApplied = 0;
+function applyFlatTyreSag() {
+  const root = playerRig.root;
+  // rotation.z is not reset every frame (horn fx owns it), so undo our previous roll first.
+  if (sagRollApplied) { root.rotation.z -= sagRollApplied; sagRollApplied = 0; }
+  const inAir = garageOpen && activeGarageTab === 'air' && playerRig._tyreAirVisual;
+  if (!inAir) return;
+  const f = Object.fromEntries(TYRE_ORDER.map((k, i) => [k, tyreFlatShown[i]]));
+  const left = (f.fl + f.rl) * 0.5, right = (f.fr + f.rr) * 0.5;
+  const front = (f.fl + f.fr) * 0.5, rear = (f.rl + f.rr) * 0.5;
+  const roll = (left - right) * 0.075;     // +z roll drops the left side
+  const pitch = (front - rear) * 0.06;     // +x pitch drops the nose
+  const drop = (left + right) * 0.5 * 0.035;
+  if (Math.abs(roll) < 1e-4 && Math.abs(pitch) < 1e-4 && drop < 1e-4) return;
+  root.rotation.z += roll;
+  root.rotation.x += pitch;
+  root.position.y -= drop;
+  sagRollApplied = roll;
+  _sagE.set(pitch, 0, roll, root.rotation.order);
+  _sagQ.setFromEuler(_sagE).invert();
+  const keep = [];
+  for (const k of TYRE_ORDER) if (playerRig.wheels?.[k]) keep.push(playerRig.wheels[k]);
+  const pump = root.getObjectByName('toy_air_pump');
+  if (pump) keep.push(pump);
+  for (const o of keep) {
+    // Keep world placement: undo the root drop, then undo the sag rotation.
+    _sagV.copy(o.position);
+    _sagV.y += drop;
+    _sagV.applyQuaternion(_sagQ);
+    o.position.copy(_sagV);
+    o.userData.sagQuat = o.quaternion.clone();
+    o.quaternion.premultiply(_sagQ);
+  }
 }
 
 function hideHintHand() {
@@ -2952,6 +3016,7 @@ function animate(now) {
   }
 
   syncGarageStage();
+  applyFlatTyreSag();
   renderer.render(scene, camera);
 }
 

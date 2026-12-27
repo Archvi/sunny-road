@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { dequantizeGeometry } from './garageWave2.js?v=66';
+import { dequantizeGeometry } from './garageWave2.js?v=67';
 
 // === v63 Wave 3A: Garage Star Jar, Mystery Crate & 3-Second Parent Gate ===
 // Zero new nav tabs. The star jar floats in the Garage; every finished Checkup station
@@ -544,7 +544,7 @@ export function createGarageWave3(ctx) {
   let bonusStar = null;
   function ensureBonusStar() {
     if (bonusStar) return bonusStar;
-    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=66'));
+    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=67'));
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xFFF1A8, transparent: true, alphaTest: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide });
     bonusStar = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), mat);
@@ -720,7 +720,7 @@ export function createGarageWave3(ctx) {
   const w3loader = new GLTFLoader();
   function loadProp3(name) {
     return new Promise((resolve) => {
-      w3loader.load(artUrl('props/' + name + '.glb?v=66'), (gltf) => {
+      w3loader.load(artUrl('props/' + name + '.glb?v=67'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {

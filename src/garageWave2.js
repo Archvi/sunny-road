@@ -90,7 +90,7 @@ export function createGarageWave2(ctx) {
 
   function loadProp(name) {
     return new Promise((resolve) => {
-      loader.load(artUrl('props/' + name + '.glb?v=66'), (gltf) => {
+      loader.load(artUrl('props/' + name + '.glb?v=67'), (gltf) => {
         const m = gltf.scene;
         m.traverse((o) => {
           if (o.isMesh) {
@@ -709,7 +709,7 @@ export function createGarageWave2(ctx) {
   const texLoader = new THREE.TextureLoader();
   function loadStickerTextures() {
     return Promise.all(STICKER_IDS.map((id) => new Promise((resolve) => {
-      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=66'), (t) => {
+      texLoader.load(artUrl('stickers/sticker_' + id + '.png?v=67'), (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         stickers.textures[id] = t;

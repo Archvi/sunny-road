@@ -705,3 +705,103 @@ export async function loadCarOrFallback(glbUrl, kind, paintHex) {
   }
   return buildProceduralCar(kind, paintHex);
 }
+
+// v67: realistic flat tyre. Rim meshes are never touched; only the lower outer rubber
+// vertices flatten onto the ground and bulge outward, and the axle drops a little.
+// Deformation runs in the wheel's upright frame (spin + steer removed) so the flat
+// spot always stays at the bottom, touching the ground.
+const _flatV = new THREE.Vector3();
+const _flatQ = new THREE.Quaternion();
+
+function meshToWheelMatrix(mesh, wheel) {
+  mesh.updateMatrix();
+  const m = mesh.matrix.clone();
+  let p = mesh.parent;
+  while (p && p !== wheel) {
+    p.updateMatrix();
+    m.premultiply(p.matrix);
+    p = p.parent;
+  }
+  return m;
+}
+
+function prepareFlatTyre(wheel) {
+  if (wheel.userData.flatTyre) return wheel.userData.flatTyre;
+  const found = [];
+  let outer = 0;
+  wheel.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    let skip = false;
+    for (let p = o; p && p !== wheel; p = p.parent) {
+      if (/rim|hub|chain|spoke/i.test(p.name || '')) skip = true;
+    }
+    const m = meshToWheelMatrix(o, wheel);
+    const pos = o.geometry.attributes.position;
+    let maxR = 0;
+    for (let i = 0; i < pos.count; i++) {
+      _flatV.fromBufferAttribute(pos, i).applyMatrix4(m);
+      maxR = Math.max(maxR, Math.hypot(_flatV.y, _flatV.z));
+    }
+    outer = Math.max(outer, maxR);
+    found.push({ mesh: o, m, maxR, skip });
+  });
+  const parts = [];
+  for (const e of found) {
+    // Rubber reaches the full wheel radius; anything named rim/hub/chain or well inside it is left rigid.
+    if (e.skip || e.maxR <= outer * 0.9) continue;
+    if (e.mesh.geometry.attributes.position.isInterleavedBufferAttribute) continue;
+    e.mesh.geometry = e.mesh.geometry.clone();
+    const arr = e.mesh.geometry.attributes.position.array;
+    const base = new Float32Array(arr.length);
+    base.set(arr);
+    parts.push({ mesh: e.mesh, m: e.m, inv: e.m.clone().invert(), base, applied: -1 });
+  }
+  wheel.userData.flatTyre = { parts, radius: outer || 0.38 };
+  return wheel.userData.flatTyre;
+}
+
+// flatness: 0 = fully inflated (restores exact original vertices), 1 = flat.
+// restAxleY: wheel.position.y when inflated. groundY: ground height in the wheel parent's space.
+export function setFlatTyre(wheel, flatness, restAxleY, groundY = 0) {
+  if (!wheel) return;
+  const ft = prepareFlatTyre(wheel);
+  const f = Math.max(0, Math.min(1, flatness));
+  const s = wheel.scale.y || 1;
+  const R = ft.radius;
+  wheel.position.y = restAxleY - f * 0.22 * R * s;
+  const key = f < 0.0005 ? 0 : +f.toFixed(4);
+  _flatQ.copy(wheel.quaternion);
+  const invQ = _flatQ.clone().invert();
+  const rimR = 0.62 * R;
+  const floorU = (groundY - wheel.position.y) / s; // ground height relative to axle, wheel units
+  const maxDrop = 0.22 * R;
+  for (const part of ft.parts) {
+    if (key === 0 && part.applied === 0) continue;
+    const pos = part.mesh.geometry.attributes.position;
+    const arr = pos.array;
+    const base = part.base;
+    if (key === 0) {
+      arr.set(base);
+    } else {
+      for (let i = 0; i < pos.count; i++) {
+        const i3 = i * 3;
+        _flatV.set(base[i3], base[i3 + 1], base[i3 + 2]).applyMatrix4(part.m).applyQuaternion(_flatQ);
+        const r = Math.hypot(_flatV.y, _flatV.z);
+        if (r > rimR && _flatV.y < 0 && _flatV.y < floorU) {
+          const lower = Math.min(1, -_flatV.y / r);
+          const w = lower * lower * (3 - 2 * lower);
+          const compress = floorU - _flatV.y;
+          const c = Math.min(1, compress / maxDrop) * w;
+          _flatV.y = floorU;
+          _flatV.x *= 1 + 0.38 * c;
+          _flatV.z += Math.sign(_flatV.z) * 0.12 * R * c;
+        }
+        _flatV.applyQuaternion(invQ).applyMatrix4(part.inv);
+        arr[i3] = _flatV.x; arr[i3 + 1] = _flatV.y; arr[i3 + 2] = _flatV.z;
+      }
+    }
+    pos.needsUpdate = true;
+    part.mesh.geometry.computeVertexNormals();
+    part.applied = key;
+  }
+}

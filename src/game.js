@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createTrack } from './track.js';
-import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=56';
+import { createSimState, stepSim, applyTuning, setPlayerDirt, mapTiltToSteer } from './sim.js?v=57';
 import {
   PALETTE,
   loadCarOrFallback,
@@ -13,10 +13,11 @@ import {
   setCarWheelSize,
   setCarDirt,
   setFirstPersonMode,
-} from './carBuilder.js';
+} from './carBuilder.js?v=57';
+import { createGarageUnit2 } from './garageUnit2.js?v=57';
 import { mountCharacter, updateMountedCharacter, loadDriverModel, animateHeroJoints } from './characters.js';
-import { buildWorld, THEMES } from './worldBuilder.js?v=56';
-import { createAudio } from './audio.js?v=56';
+import { buildWorld, THEMES } from './worldBuilder.js?v=57';
+import { createAudio } from './audio.js?v=57';
 const artUrl = (p) => new URL(`../art/${p}`, import.meta.url).href;
 
 const params = new URLSearchParams(location.search);
@@ -68,7 +69,7 @@ window.__audioDebug = () => audio._debugState();
 
 // Load Rig's .glb cars (with procedural fallback)
 const [playerRig, guideRig] = await Promise.all([
-  loadCarOrFallback(artUrl('car_player.glb?v=36'), 'player', PALETTE.playerRed),
+  loadCarOrFallback(artUrl('car_player.glb?v=57'), 'player', PALETTE.playerRed),
   loadCarOrFallback(artUrl('car_guide.glb?v=40'), 'guide', PALETTE.guideMint),
 ]);
 scene.add(playerRig.root);
@@ -499,7 +500,7 @@ function updateWashUI() {
   syncStepDots(activeGarageTab);
 }
 
-const CHECKUP_TABS = new Set(['wash', 'air', 'fix']);
+const CHECKUP_TABS = new Set(['wash', 'air', 'tire', 'fix']);
 const STYLE_TABS = new Set(['paint', 'wheels', 'driver', 'worlds']);
 let activeGarageMode = 'checkup'; // 'checkup' | 'style'
 let lastCheckupTab = 'wash';
@@ -591,6 +592,14 @@ function advanceEngineFixBeat(clientX, clientY) {
   }
 }
 
+// === Garage Unit 2 (v57): Tyre Change + Repair Box ===
+const garageU2 = createGarageUnit2({
+  scene, camera, playerRig, audio, artUrl,
+  spawnSplatter, spawnBubbles, hopCar, kidSay,
+  markTireDone: () => { const pill = document.getElementById('step-pill-tire'); if (pill) pill.classList.add('done'); recordSkill('Tyre Change (3-Shape Lug Nuts)'); },
+  markFixDone: () => { markCheckup('charge'); recordSkill('Engine Fix (Repair Box)'); },
+});
+
 function setGarageMode(mode, targetTab = null) {
   activeGarageMode = mode === 'style' ? 'style' : 'checkup';
   document.body.classList.toggle('garage-mode-style', activeGarageMode === 'style');
@@ -635,13 +644,12 @@ function setGarageTab(tab) {
     activeMiniGame = null;
     resetTyrePump();
     syncTyrePumpUI();
+  } else if (tab === 'tire') {
+    activeMiniGame = null;
+    garageU2.resetTire();
   } else if (tab === 'fix') {
     activeMiniGame = null;
-    if (engineFixBeat === 'done') {
-      enginePartIdx = (enginePartIdx + 1) % ENGINE_PARTS_META.length;
-      engineFixBeat = 'remove';
-    }
-    syncEngineFixUI();
+    garageU2.resetFix();
   } else {
     activeMiniGame = null;
   }
@@ -682,12 +690,7 @@ if (btnHoldPump) {
   window.addEventListener('pointerup', unpump);
   window.addEventListener('pointercancel', unpump);
 }
-if (btnFixAction) {
-  btnFixAction.addEventListener('click', () => {
-    audio.unlock();
-    advanceEngineFixBeat();
-  });
-}
+// v57: btn-fix-action is handled by garageUnit2 (Tighten!)
 const btnSolarChargeQuick = document.getElementById('btn-solar-charge-quick');
 if (btnSolarChargeQuick) {
   btnSolarChargeQuick.addEventListener('click', () => {
@@ -1037,7 +1040,11 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
   if (activeGarageTab === 'fix') {
-    advanceEngineFixBeat(e.clientX, e.clientY);
+    garageU2.fixTap(e.clientX, e.clientY);
+    return;
+  }
+  if (activeGarageTab === 'tire') {
+    garageU2.tireTap(e.clientX, e.clientY);
     return;
   }
   if (activeGarageMode === 'checkup') return;
@@ -1573,7 +1580,7 @@ function syncStartOverlayStep(forceCharSelect = false) {
   document.body.classList.toggle('char-select-active', charSelectActive);
   heroStage.visible = charSelectActive;
   playerRig.root.visible = !charSelectActive;
-  guideRig.root.visible = !charSelectActive;
+  guideRig.root.visible = !charSelectActive && !(garageOpen && activeGarageTab === 'tire');
   if (charSelectActive) {
     const fx0 = -Math.sin(sim.player.heading);
     const fz0 = -Math.cos(sim.player.heading);
@@ -2325,14 +2332,22 @@ function animate(now) {
   }
   updateRedLightCountdown();
 
-  const hoodShouldOpen = garageOpen && activeGarageTab === 'fix' && engineFixBeat !== 'done';
+  const hoodShouldOpen = garageOpen && activeGarageTab === 'fix' && !garageU2.fixDone();
   updateCarHoodAndEngine(playerRig, {
     hoodOpenTarget: hoodShouldOpen ? 1.15 : 0,
-    brokenPart: (garageOpen && activeGarageTab === 'fix' && engineFixBeat !== 'done') ? getCurrentEngineMeta().key : null,
-    removedPart: engineFixBeat === 'replace',
+    brokenPart: null,
+    removedPart: false,
     time: sim.time,
     dt,
   });
+  const tireStationActive = Boolean(garageOpen && activeGarageTab === 'tire');
+  garageU2.update(dt, sim.time, { tireActive: tireStationActive, fixActive: garageOpen && activeGarageTab === 'fix' });
+  if (tireStationActive && garageU2.tire.ready) {
+    garageU2.tire.root.position.set(sim.player.x, 0, sim.player.z);
+    garageU2.tire.root.rotation.y = sim.player.heading + Math.PI; // hub face (+Z) toward the front-side camera
+  }
+  playerRig.root.visible = !tireStationActive;
+
 
   updateCarRig(playerRig, {
     wheelSpin: sim.player.wheelSpin,
@@ -2471,8 +2486,8 @@ function animate(now) {
   const fx = -Math.sin(sim.player.heading);
   const fz = -Math.cos(sim.player.heading);
 
-  playerRig.root.visible = !charSelectActive;
-  guideRig.root.visible = !charSelectActive;
+  playerRig.root.visible = !charSelectActive && !(garageOpen && activeGarageTab === "tire");
+  guideRig.root.visible = !charSelectActive && !(garageOpen && activeGarageTab === 'tire');
   if (charSelectActive) {
     // Animate live 3D hero on turntable podium (idle breathing, sway, spin-in, joyful jump!)
     const t = sim.time;
@@ -2560,17 +2575,26 @@ function animate(now) {
       const camDist = w <= 680 ? 7.4 : (isLandMobile ? 7.0 : 5.8);
       desiredCam.set(sim.player.x - Math.sin(orbit) * camDist, isLandMobile ? 2.25 : 2.35, sim.player.z - Math.cos(orbit) * camDist);
       desiredLook.set(sim.player.x, 0.88, sim.player.z);
-    } else if (activeGarageTab === 'fix' && engineFixBeat !== 'done') {
+    } else if (activeGarageTab === 'tire') {
+      const st = garageU2.tire.root;
+      const portrait = w <= 680 && !isLandMobile;
+      const dist = isLandMobile ? 5.0 : (portrait ? 6.4 : 5.4);
+      const faceYaw = sim.player.heading + Math.PI;
+      const vx = Math.sin(faceYaw), vz = Math.cos(faceYaw);
+      desiredCam.set(st.position.x + vx * dist + Math.cos(faceYaw) * 0.3, 1.75, st.position.z + vz * dist - Math.sin(faceYaw) * 0.3);
+      desiredLook.set(st.position.x, isLandMobile ? 1.05 : 0.95, st.position.z + 0.45);
+    } else if (activeGarageTab === 'fix' && !garageU2.fixDone()) {
       const bp = _tmpBayPos;
       if (playerRig.engineBayAnchor) {
         playerRig.engineBayAnchor.getWorldPosition(bp);
       } else {
         bp.set(sim.player.x + fx * 1.06, 0.90, sim.player.z + fz * 1.06);
       }
-      const liftY = isLandMobile ? 1.70 : 2.35;
-      const fwdOff = isLandMobile ? 2.05 : 1.55;
+      // v57: tight close-up on the open hood, with the Repair Box in front of the bumper
+      const liftY = isLandMobile ? 1.55 : (w <= 680 ? 2.6 : 2.05);
+      const fwdOff = isLandMobile ? 2.3 : (w <= 680 ? 2.5 : 1.9);
       desiredCam.set(bp.x + fx * fwdOff, bp.y + liftY, bp.z + fz * fwdOff);
-      desiredLook.set(bp.x - fx * 0.04, bp.y - 0.05, bp.z - fz * 0.04);
+      desiredLook.set(bp.x + fx * 0.55, bp.y - 0.22, bp.z + fz * 0.55);
     } else if (activeGarageTab === 'wheels') {
       const orbit = sim.player.heading - Math.PI * 0.5 + garageOrbitOffset;
       const camDist = isLandMobile ? 5.2 : 5.6;

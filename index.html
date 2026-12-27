@@ -1057,6 +1057,51 @@
       .hold-pump-btn { padding: 9px 15px; font-size: 14px; }
       .fix-action-btn { padding: 8px 13px; font-size: 13px; }
     }
+    /* === Garage Unit 2 (v57): Tyre Change + Repair Box === */
+    .checkup-step-row { flex-wrap: nowrap; }
+    .tire-nut-row, .fix-part-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
+    .tire-nut-btn {
+      width: 70px; height: 70px; border-radius: 22px; border: 4px solid #fff;
+      display: grid; place-items: center; cursor: pointer; padding: 0;
+      box-shadow: 0 6px 16px rgba(15,23,42,0.2); transition: transform 0.12s, opacity 0.2s;
+    }
+    .tire-nut-btn .nut-shape { font-size: 38px; line-height: 1; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.18); }
+    .tire-nut-btn.nut-circle { background: linear-gradient(180deg, #ff7b7f, #e63946); }
+    .tire-nut-btn.nut-circle .nut-shape { color: #fff; }
+    .tire-nut-btn.nut-triangle { background: linear-gradient(180deg, #5ab0ff, #1d6fe0); }
+    .tire-nut-btn.nut-star { background: linear-gradient(180deg, #ffe066, #f5b700); }
+    .tire-nut-btn.nut-star .nut-shape { color: #fff; }
+    .tire-nut-btn.wanted { animation: pulseSnap 1.1s infinite ease-in-out; box-shadow: 0 0 0 4px #fff3b0, 0 6px 16px rgba(15,23,42,0.2); }
+    .tire-nut-btn.used { opacity: 0.35; pointer-events: none; }
+    .tire-nut-btn:active, .fix-part-btn:active { transform: scale(0.92); }
+    .fix-part-btn {
+      width: 72px; height: 72px; border-radius: 20px; border: 4px solid #fff;
+      background: #FFFDF7; display: grid; place-items: center; cursor: pointer; padding: 4px;
+      position: relative; box-shadow: 0 6px 16px rgba(15,23,42,0.18); transition: transform 0.12s, opacity 0.2s;
+    }
+    .fix-part-btn img { width: 52px; height: 52px; object-fit: contain; pointer-events: none; }
+    .fix-part-btn span { position: absolute; right: -6px; bottom: -6px; font-size: 20px; background: #fff; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,0.18); }
+    .fix-part-btn.wanted { border-color: #FFD93D; animation: pulseSnap 1.1s infinite ease-in-out; }
+    .fix-part-btn.used { opacity: 0.35; pointer-events: none; }
+    .u2-wobble { animation: u2Wobble 0.5s ease-in-out; }
+    @keyframes u2Wobble {
+      0%, 100% { transform: translateX(0) rotate(0); }
+      20% { transform: translateX(-8px) rotate(-8deg); }
+      40% { transform: translateX(8px) rotate(8deg); }
+      60% { transform: translateX(-5px) rotate(-5deg); }
+      80% { transform: translateX(5px) rotate(5deg); }
+    }
+    @media (max-width: 480px) {
+      .step-pill-btn { padding: 5px 8px; font-size: 12px; }
+      .checkup-step-row { gap: 4px; }
+    }
+    @media (max-height: 440px) {
+      .tire-nut-btn { width: 56px; height: 56px; border-radius: 18px; }
+      .tire-nut-btn .nut-shape { font-size: 30px; }
+      .fix-part-btn { width: 56px; height: 56px; border-radius: 16px; }
+      .fix-part-btn img { width: 40px; height: 40px; }
+      .step-pill-btn { padding: 4px 8px; font-size: 12px; }
+    }
   </style>
   <script type="importmap">
     {
@@ -1086,7 +1131,8 @@
     <div class="checkup-step-row" role="tablist" aria-label="Checkup Steps">
       <button class="step-pill-btn active" data-tab="wash" id="step-pill-wash">🫧 1. Wash</button>
       <button class="step-pill-btn" data-tab="air" id="step-pill-air">🛞 2. Air</button>
-      <button class="step-pill-btn" data-tab="fix" id="step-pill-fix">🔧 3. Fix</button>
+      <button class="step-pill-btn" data-tab="tire" id="step-pill-tire">🔩 3. Tire</button>
+      <button class="step-pill-btn" data-tab="fix" id="step-pill-fix">🔧 4. Fix</button>
     </div>
   </div>
   <div id="garage-checkup-bar" aria-label="Car Checkup">
@@ -1216,22 +1262,42 @@
           <img loading="lazy" decoding="async" src="art/textures/ui_tool_pump.png" alt="" style="width:26px;height:26px;object-fit:contain;" />
           <span id="hold-pump-text">PUMP!</span>
         </button>
-        <button class="next-step-pill" data-jump-tab="fix">Next: Fix →</button>
+        <button class="next-step-pill" data-jump-tab="tire">Next: Tire →</button>
       </div>
     </div>
 
-    <!-- Checkup Step 3: 2-Beat Open-Hood Engine Fix -->
+    <!-- Checkup Step 3 (v57): Tyre Change + 3-Shape Lug Nut Matching -->
+    <div class="garage-subtray" data-panel="tire">
+      <div class="task-card">
+        <div class="fix-prompt-col">
+          <div class="fix-step-title beat1" id="tire-step-title">1. Pop off the 3 lug nuts! (0/3)</div>
+          <div class="fix-step-sub" id="tire-step-sub">Tap the lug nuts or the button</div>
+        </div>
+        <button id="btn-tire-action" class="fix-action-btn beat1">🔧 Unscrew!</button>
+        <div class="tire-nut-row" id="tire-nut-row" style="display:none">
+          <button class="tire-nut-btn nut-circle" data-nut="circle" aria-label="Red circle lug nut"><span class="nut-shape">●</span></button>
+          <button class="tire-nut-btn nut-triangle" data-nut="triangle" aria-label="Blue triangle lug nut"><span class="nut-shape">▲</span></button>
+          <button class="tire-nut-btn nut-star" data-nut="star" aria-label="Yellow star lug nut"><span class="nut-shape">★</span></button>
+        </div>
+        <button class="next-step-pill" id="btn-tire-next" data-jump-tab="fix" style="display:none">Next: Fix →</button>
+      </div>
+    </div>
+
+    <!-- Checkup Step 4 (v57): Under-the-Hood 3-Piece Repair Box -->
     <div class="garage-subtray" data-panel="fix">
       <div class="task-card">
         <div class="fix-prompt-col">
-          <div class="fix-step-title beat1" id="fix-step-title">1. Take out the smoky gear!</div>
-          <div class="fix-step-sub" id="fix-step-sub">Tap the wobbly part inside the open hood</div>
+          <div class="fix-step-title beat1" id="fix-step-title">Put in the Battery! (0/3)</div>
+          <div class="fix-step-sub" id="fix-step-sub">Tap the matching part in the Repair Box</div>
         </div>
-        <button id="btn-fix-action" class="fix-action-btn beat1">
-          <img loading="lazy" decoding="async" id="fix-part-img" src="art/textures/ui_part_gear.png" alt="Part" />
-          <span id="fix-action-label">Tap to Remove</span>
+        <div class="fix-part-row" id="fix-part-row">
+          <button class="fix-part-btn" data-part="battery" aria-label="Battery"><img loading="lazy" decoding="async" src="art/textures/ui_part_battery.png" alt="Battery" /><span>🔋</span></button>
+          <button class="fix-part-btn" data-part="spark" aria-label="Spark Plug"><img loading="lazy" decoding="async" src="art/textures/ui_part_spark.png" alt="Spark Plug" /><span>⚡</span></button>
+          <button class="fix-part-btn" data-part="gear" aria-label="Gear"><img loading="lazy" decoding="async" src="art/textures/ui_part_gear.png" alt="Gear" /><span>⚙️</span></button>
+        </div>
+        <button id="btn-fix-action" class="fix-action-btn beat2" style="display:none">
+          <span id="fix-action-label">🔧 Tighten!</span>
         </button>
-        <button id="btn-solar-charge-quick" class="next-step-pill" title="Solar Charge Boost">⚡ Charge</button>
       </div>
     </div>
 
@@ -1421,6 +1487,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/game.js?v=56"></script>
+  <script type="module" src="src/game.js?v=57"></script>
 </body>
 </html>

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { dequantizeGeometry } from './garageWave2.js?v=64';
 
 // === v63 Wave 3A: Garage Star Jar, Mystery Crate & 3-Second Parent Gate ===
 // Zero new nav tabs. The star jar floats in the Garage; every finished Checkup station
@@ -246,11 +248,49 @@ const CSS = `
     #crate-reward-actions { margin-top: 14px; }
     #btn-crate-equip, #btn-crate-done { width: 72px; height: 72px; font-size: 38px; }
   }
+
+  /* v64 Wave 3B: real 3D Mystery Crate — transparent overlay, no opaque box */
+  #mystery-crate-overlay.crate3d {
+    background: radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.10) 0%, rgba(20,34,48,0.10) 70%, rgba(20,34,48,0.22) 100%);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    align-items: stretch; justify-content: stretch;
+  }
+  #mystery-crate-overlay.crate3d .crate-stage {
+    position: absolute; inset: 0; display: block; animation: none;
+  }
+  #mystery-crate-overlay.crate3d #mystery-crate {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    width: min(86vw, 460px); height: min(58vh, 520px); filter: none;
+  }
+  #mystery-crate-overlay.crate3d #mystery-crate > span { display: none !important; }
+  #mystery-crate-overlay.crate3d #crate-pips {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    top: var(--crate-pip-top, 68%); justify-content: center;
+    padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,0.55);
+  }
+  #mystery-crate-overlay.crate3d #crate-reward-actions {
+    position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); margin-top: 0; gap: 18px;
+  }
+  #mystery-crate-overlay.crate3d #btn-crate-equip, #mystery-crate-overlay.crate3d #btn-crate-done {
+    width: 78px; height: 78px; font-size: 42px;
+  }
+  #mystery-crate-overlay.crate3d.revealed #crate-pips { display: none; }
+  body:has(#mystery-crate-overlay.open) #garage-drawer,
+  body:has(#mystery-crate-overlay.open) #garage-top-nav,
+  body:has(#mystery-crate-overlay.open) #build-banner,
+  body:has(#mystery-crate-overlay.open) #garage-step-dots,
+  body:has(#mystery-crate-overlay.open) #btn-paint-rotate { visibility: hidden !important; }
+  @media (max-height: 460px) {
+    #mystery-crate-overlay.crate3d #mystery-crate { width: min(60vw, 420px); height: 62vh; top: 42%; }
+    #mystery-crate-overlay.crate3d #btn-crate-equip, #mystery-crate-overlay.crate3d #btn-crate-done { width: 62px; height: 62px; font-size: 34px; }
+    #mystery-crate-overlay.crate3d #crate-reward-actions { bottom: 8px; }
+  }
   .party-horn-btn { background: linear-gradient(180deg, #FFD6F5 0%, #FF8FE0 50%, #C77DFF 100%) !important; }
 `;
 
 export function createGarageWave3(ctx) {
-  const { audio, playerRig, artUrl } = ctx;
+  const { audio, playerRig, artUrl, scene, camera } = ctx;
   const state = loadState();
   const save = () => { try { localStorage.setItem(WAVE3_KEY, JSON.stringify(state)); } catch {} };
 
@@ -412,6 +452,7 @@ export function createGarageWave3(ctx) {
     pips.forEach((p) => p.classList.remove('on'));
     overlay.classList.add('open');
     renderJar();
+    showCrate3D(); // v64: Rig's real 3D crate in front of the car
     try { audio.playPopStamp(1.2); } catch {}
   }
 
@@ -438,15 +479,18 @@ export function createGarageWave3(ctx) {
     void crate.offsetWidth;
     if (crateTaps === 1) {
       crate.classList.add('taps-1');
+      if (crate3.shown) { crate3.hopT = 0; crate3.hopAmp = 0.24; crate3.wobT = 0; crate3.wobAmp = 0.13; crateSparkle(3); }
       try { audio.playPopStamp(1.0); } catch {}
       burstConfetti(8);
     } else if (crateTaps === 2) {
       crate.classList.add('taps-2');
-      try { audio.playPopStamp(1.25); } catch {}
+      if (crate3.shown) { crate3.hopT = 0; crate3.hopAmp = 0.46; crate3.wobT = 0; crate3.wobAmp = 0.2; crate3.glowTarget = 1; crateSparkle(6); }
+      try { audio.playPopStamp(1.25); audio.playStarChime(3); } catch {}
       burstConfetti(14);
     } else {
       crateBurst = true;
       crate.classList.add('burst');
+      if (crate3.shown) { crate3.hopT = 0; crate3.hopAmp = 0.18; crate3.glowTarget = 1.4; crateSparkle(8); }
       pendingReward = nextReward();
       if (!state.rewards.includes(pendingReward.id)) state.rewards.push(pendingReward.id);
       state.cratesOpened += 1;
@@ -470,11 +514,19 @@ export function createGarageWave3(ctx) {
     overlay.classList.remove('open', 'revealed');
     crateOpen = false;
     crateBurst = false;
+    hideCrate3D();
     renderJar();
     try { audio.playFairyChime && audio.playFairyChime(); } catch {}
   }
 
   crate.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { audio.unlock(); } catch {} tapCrate(); });
+  overlay.addEventListener('pointerdown', (e) => {
+    if (e.target.closest && e.target.closest('#crate-reward-actions')) return;
+    if (!crateOpen || crateBurst) return;
+    e.preventDefault();
+    try { audio.unlock(); } catch {}
+    tapCrate();
+  });
   overlay.querySelector('#btn-crate-done').addEventListener('click', (e) => { e.stopPropagation(); closeCrate(); });
   equipBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -492,7 +544,7 @@ export function createGarageWave3(ctx) {
   let bonusStar = null;
   function ensureBonusStar() {
     if (bonusStar) return bonusStar;
-    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=63'));
+    const tex = new THREE.TextureLoader().load(artUrl('stickers/sticker_star.png?v=64'));
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xFFF1A8, transparent: true, alphaTest: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide });
     bonusStar = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), mat);
@@ -662,6 +714,495 @@ export function createGarageWave3(ctx) {
     if (state.sfx) { try { audio.playPopStamp(1.0); } catch {} }
   });
 
+  // ======================================================================
+  // v64 Wave 3B: 3D Mystery Crate (prop_mystery_crate.glb)
+  // ======================================================================
+  const w3loader = new GLTFLoader();
+  function loadProp3(name) {
+    return new Promise((resolve) => {
+      w3loader.load(artUrl('props/' + name + '.glb?v=64'), (gltf) => {
+        const m = gltf.scene;
+        m.traverse((o) => {
+          if (o.isMesh) {
+            o.geometry = dequantizeGeometry(o.geometry);
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        resolve(m);
+      }, undefined, (err) => { console.warn('[Wave3B] load failed', name, err); resolve(null); });
+    });
+  }
+
+  const crate3 = {
+    root: null, model: null, lid: null, star: null, ready: false,
+    hopT: -1, hopAmp: 0.22, wobT: -1, wobAmp: 0.12, glow: 0, glowTarget: 0,
+    lidT: 0, starT: 0, spin: 0, light: null, shown: false,
+  };
+  crate3.root = new THREE.Group();
+  crate3.root.name = 'wave3b_mystery_crate';
+  crate3.root.visible = false;
+  scene.add(crate3.root);
+  crate3.light = new THREE.PointLight(0xFFD54A, 0, 6, 1.6);
+  crate3.light.position.set(0, 1.4, 0.6);
+  crate3.root.add(crate3.light);
+  const crateBase = new THREE.Vector3();
+  const _cv = new THREE.Vector3();
+
+  loadProp3('prop_mystery_crate').then((m) => {
+    if (!m) return;
+    crate3.model = m;
+    crate3.lid = m.getObjectByName('crate_lid');
+    crate3.star = m.getObjectByName('crate_star');
+    // Rig: crate faces +Z; the Garage camera looks from the front (-Z), so turn it around.
+    m.rotation.y = Math.PI;
+    crate3.root.add(m);
+    crate3.ready = true;
+    overlay.classList.add('crate3d');
+    if (crateOpen) showCrate3D();
+  });
+
+  function placeCrate3D() {
+    playerRig.root.updateMatrixWorld(true);
+    // On the road pad in front of the car (car front = local -Z), centred.
+    _cv.set(0, 0.045, -3.35);
+    playerRig.root.localToWorld(_cv);
+    crate3.root.position.copy(_cv);
+    const q = new THREE.Quaternion();
+    playerRig.root.getWorldQuaternion(q);
+    crate3.root.quaternion.copy(q);
+    crateBase.copy(crate3.root.position);
+  }
+
+  function resetCrate3D() {
+    crate3.hopT = -1; crate3.wobT = -1; crate3.glow = 0; crate3.glowTarget = 0;
+    crate3.lidT = 0; crate3.starT = 0; crate3.spin = 0;
+    if (crate3.lid) crate3.lid.rotation.x = 0;
+    if (crate3.star) { crate3.star.position.y = 0.53; crate3.star.rotation.y = 0; }
+    if (crate3.model) { crate3.model.position.y = 0; crate3.model.rotation.z = 0; crate3.model.scale.setScalar(0.01); }
+    crate3.popT = 0;
+  }
+  crate3.popT = -1;
+
+  function showCrate3D() {
+    if (!crate3.ready) return;
+    placeCrate3D();
+    resetCrate3D();
+    crate3.root.visible = true;
+    crate3.shown = true;
+    overlay.classList.add('crate3d');
+  }
+  function hideCrate3D() {
+    crate3.root.visible = false;
+    crate3.shown = false;
+  }
+
+  function crateSparkle(n = 3) {
+    if (!ctx.spawnFairySparkle || !crate3.shown) return;
+    const p = crate3.root.getWorldPosition(new THREE.Vector3());
+    for (let i = 0; i < n; i++) ctx.spawnFairySparkle(new THREE.Vector3(p.x + (Math.random() - 0.5) * 1.4, p.y + 0.9 + Math.random() * 0.8, p.z + (Math.random() - 0.5) * 1.0));
+  }
+
+  function updateCrate3D(dt, time) {
+    if (!crate3.shown || !crate3.model) return;
+    // Wall-clock step so hops / lid / star finish on time even when frames are slow (dt is capped at 50 ms).
+    const nowMs = performance.now();
+    dt = crate3.lastMs ? Math.min(0.25, (nowMs - crate3.lastMs) / 1000) : dt;
+    crate3.lastMs = nowMs;
+    const m = crate3.model;
+    // pop-in
+    if (crate3.popT >= 0 && crate3.popT < 1) {
+      crate3.popT = Math.min(1, crate3.popT + dt / 0.45);
+      const t = crate3.popT;
+      const s = t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1; // easeOutBack-ish
+      m.scale.setScalar(Math.max(0.01, s));
+    }
+    let y = 0, rz = 0, sq = 1;
+    if (crate3.hopT >= 0) {
+      crate3.hopT += dt;
+      const t = crate3.hopT / 0.5;
+      if (t >= 1) crate3.hopT = -1;
+      else { y = Math.sin(t * Math.PI) * crate3.hopAmp; sq = 1 + Math.sin(t * Math.PI) * 0.06; }
+    }
+    if (crate3.wobT >= 0) {
+      crate3.wobT += dt;
+      const t = crate3.wobT / 0.6;
+      if (t >= 1) crate3.wobT = -1;
+      else rz = Math.sin(t * Math.PI * 4) * crate3.wobAmp * (1 - t);
+    }
+    m.position.y = y;
+    m.rotation.z = rz;
+    m.scale.y = (crate3.popT >= 0 && crate3.popT < 1 ? m.scale.x : 1) * (2 - sq);
+    // glow
+    crate3.glow += (crate3.glowTarget - crate3.glow) * Math.min(1, dt * 6);
+    crate3.light.intensity = crate3.glow * (2.2 + Math.sin(time * 6) * 0.4);
+    // lid + star
+    if (crateBurst) {
+      crate3.lidT = Math.min(1, crate3.lidT + dt / 0.7);
+      const le = 1 - Math.pow(1 - crate3.lidT, 3);
+      if (crate3.lid) crate3.lid.rotation.x = -1.75 * le;
+      if (crate3.lidT > 0.35) crate3.starT = Math.min(1, crate3.starT + dt / 0.9);
+      const se = crate3.starT < 1 ? 1 + 1.6 * Math.pow(crate3.starT - 1, 3) + 0.6 * Math.pow(crate3.starT - 1, 2) : 1;
+      if (crate3.star) {
+        crate3.star.position.y = 0.53 + (1.83 - 0.53) * se + (crate3.starT >= 1 ? Math.sin(time * 3) * 0.05 : 0);
+        crate3.spin += dt * (crate3.starT < 1 ? 7 : 1.6);
+        crate3.star.rotation.y = crate3.spin;
+      }
+    }
+    placePips();
+  }
+
+  // Put the tap pips just under the projected crate.
+  let lastPipTop = -1;
+  function placePips() {
+    if (!crate3.shown || crateBurst) return;
+    const p = crate3.root.localToWorld(new THREE.Vector3(0, 0, 0.95));
+    p.project(camera);
+    const sy = (1 - p.y) * 0.5 * window.innerHeight + 14;
+    const top = Math.max(window.innerHeight * 0.5, Math.min(window.innerHeight - 70, sy));
+    if (Math.abs(top - lastPipTop) > 1) { lastPipTop = top; overlay.style.setProperty('--crate-pip-top', top.toFixed(0) + 'px'); }
+  }
+
+  function crateCamera(desiredCam, desiredLook, { w, h, isLandMobile }) {
+    playerRig.root.updateMatrixWorld(true);
+    const portrait = w <= 680 && !isLandMobile;
+    const c = crate3.root.getWorldPosition(new THREE.Vector3());
+    // view from the car's front side, slightly off-centre 3/4
+    const dir = new THREE.Vector3(0.28, 0, -0.96).transformDirection(playerRig.root.matrixWorld).normalize();
+    const dist = isLandMobile ? 5.2 : (portrait ? 6.4 : 5.8);
+    desiredCam.copy(c).addScaledVector(dir, dist);
+    desiredCam.y = isLandMobile ? 2.6 : 3.0;
+    desiredLook.copy(c);
+    desiredLook.y = isLandMobile ? 1.15 : 1.25;
+  }
+
+  // ======================================================================
+  // v64 Wave 3B: Cargo Load-Up (Checkup > 📦)
+  // Rear 3-bay rack on the rear deck; tap any piece -> flies into its matching
+  // colour+shape bay with a spoken count. Loaded cargo rides along on Sunny Road.
+  // ======================================================================
+  const CARGO_PIECES = [
+    { id: 'apple', bay: 'bay_apple', prop: 'prop_cargo_apple' },
+    { id: 'gift', bay: 'bay_gift', prop: 'prop_cargo_gift' },
+    { id: 'cone', bay: 'bay_cone', prop: 'prop_cargo_cone' },
+  ];
+  const COUNT_WORDS = ['One!', 'Two!', 'Three!'];
+  const cargo = {
+    ready: false, active: false, queue: [], rack: null, bays: {}, pieces: {}, rings: {},
+    loaded: new Set(), fly: null, awarded: false, pulseT: 0, bounce: {},
+  };
+  try {
+    const saved = ctx.getSavedCargo ? ctx.getSavedCargo() : null;
+    if (Array.isArray(saved)) saved.forEach((id) => { if (CARGO_PIECES.some((c) => c.id === id)) cargo.loaded.add(id); });
+  } catch {}
+  cargo.awarded = cargo.loaded.size === 3;
+
+  const cargoPanel = document.createElement('div');
+  cargoPanel.className = 'garage-subtray';
+  cargoPanel.dataset.panel = 'cargo';
+  cargoPanel.setAttribute('role', 'group');
+  cargoPanel.setAttribute('aria-label', 'Cargo Load-Up');
+  const APPLE_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="rgba(255,255,255,0.28)"/><path d="M32 20c-5-6-16-5-18 4-2 9 4 24 11 25 3 0 5-2 7-2s4 2 7 2c7-1 13-16 11-25-2-9-13-10-18-4z" fill="#E5262B" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 20c0-5 2-8 5-10" fill="none" stroke="#6B3E1E" stroke-width="3.5" stroke-linecap="round"/><path d="M35 13c4-4 9-3 11-1-2 4-7 5-11 1z" fill="#4CC764" stroke="#fff" stroke-width="1.5"/><ellipse cx="24" cy="30" rx="3" ry="5" fill="rgba(255,255,255,0.55)" transform="rotate(20 24 30)"/></svg>';
+  const GIFT_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" rx="9" fill="rgba(255,255,255,0.30)"/><rect x="12" y="26" width="40" height="26" rx="4" fill="#7FE0C3" stroke="#fff" stroke-width="2.5"/><rect x="9" y="19" width="46" height="10" rx="3" fill="#FF9ECF" stroke="#fff" stroke-width="2.5"/><rect x="28" y="19" width="8" height="33" fill="#FF7DBF" stroke="#fff" stroke-width="2"/><path d="M32 19c-3-9-14-9-12-2 1 3 7 3 12 2zm0 0c3-9 14-9 12-2-1 3-7 3-12 2z" fill="#FF9ECF" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><rect x="15" y="30" width="5" height="16" rx="2" fill="rgba(255,255,255,0.5)"/></svg>';
+  const CONE_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 50 50H14z" fill="#FF8A1F" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M25.6 21h12.8l2.3 6H23.3z" fill="#fff"/><path d="M20.6 34h22.8l2.3 6H18.3z" fill="#fff"/><rect x="7" y="49" width="50" height="9" rx="3" fill="#FF7A12" stroke="#fff" stroke-width="2.5"/><path d="M30 14 24 44" stroke="rgba(255,255,255,0.45)" stroke-width="3" stroke-linecap="round"/></svg>';
+  cargoPanel.innerHTML = '<div class="cargo-pick-row" id="cargo-pick-row">'
+    + '<button class="cargo-piece-btn cargo-apple" data-cargo="apple" type="button" aria-label="Red apple">' + APPLE_SVG + '</button>'
+    + '<button class="cargo-piece-btn cargo-gift" data-cargo="gift" type="button" aria-label="Mint gift box">' + GIFT_SVG + '</button>'
+    + '<button class="cargo-piece-btn cargo-cone" data-cargo="cone" type="button" aria-label="Orange traffic cone">' + CONE_SVG + '</button>'
+    + '</div>'
+    + '<div class="cargo-done-row" id="cargo-done-row" style="display:none">'
+    + '<button id="btn-cargo-again" class="cargo-again-btn" type="button" aria-label="Unload and play again">🔁</button>'
+    + '<button id="btn-cargo-drive" class="next-step-pill next-go-pill" type="button" aria-label="Drive"><span class="next-go-icon">🚗</span><span class="next-go-arrow">➔</span></button>'
+    + '</div>';
+  const drawerEl = document.getElementById('garage-drawer');
+  const fuelPanel = drawerEl ? drawerEl.querySelector('.garage-subtray[data-panel="fuel"]') : null;
+  if (fuelPanel) fuelPanel.after(cargoPanel); else if (drawerEl) drawerEl.appendChild(cargoPanel);
+
+  const cargoStyle = document.createElement('style');
+  cargoStyle.id = 'wave3b-cargo-style';
+  cargoStyle.textContent = `
+    .cargo-pick-row, .cargo-done-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+    .cargo-piece-btn {
+      width: 86px; height: 86px; border-radius: 26px; border: 4px solid #fff; padding: 5px;
+      display: grid; place-items: center; cursor: pointer; position: relative;
+      box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 12px 22px rgba(15,23,42,0.18);
+      transition: transform 0.12s ease, opacity 0.25s ease; -webkit-tap-highlight-color: transparent;
+    }
+    .cargo-piece-btn svg { width: 64px; height: 64px; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(0,0,0,0.12)); }
+    .cargo-piece-btn.cargo-apple { background: linear-gradient(180deg, #FF8A80 0%, #FF5252 60%, #E53935 100%); border-radius: 50%; }
+    .cargo-piece-btn.cargo-gift { background: linear-gradient(180deg, #B8F3E0 0%, #7FE0C3 55%, #FFB3DA 100%); border-radius: 20px; }
+    .cargo-piece-btn.cargo-cone { background: linear-gradient(180deg, #FFD08A 0%, #FFA23A 55%, #FF8A1F 100%); border-radius: 30px; }
+    .cargo-piece-btn:active { transform: scale(0.92) translateY(3px); }
+    .cargo-piece-btn.placed { opacity: 0.28; transform: scale(0.86); pointer-events: none; filter: grayscale(0.4); }
+    .cargo-piece-btn.next-hint:not(.placed) { animation: cargoHint 1.2s infinite ease-in-out; }
+    @keyframes cargoHint { 0%, 100% { box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 0 0 0 rgba(255,217,61,0.0); } 50% { box-shadow: 0 7px 0 rgba(15,23,42,0.16), 0 0 0 7px rgba(255,217,61,0.75); } }
+    .cargo-again-btn {
+      width: 84px; height: 76px; border-radius: 26px; border: 4px solid #fff; cursor: pointer; font-size: 42px;
+      background: linear-gradient(180deg, #FFE082, #FFCA28); box-shadow: 0 6px 0 #F9A825, 0 10px 18px rgba(15,23,42,0.18);
+    }
+    .cargo-again-btn:active { transform: scale(0.92); }
+    @media (max-width: 480px) {
+      .cargo-piece-btn { width: 80px; height: 80px; }
+      .cargo-piece-btn svg { width: 58px; height: 58px; }
+      .cargo-pick-row { gap: 14px; }
+      body.garage-mode-checkup .step-pill-btn { padding: 5px 6px; font-size: 12px; }
+      .checkup-step-row { gap: 4px; flex-wrap: nowrap; }
+    }
+    @media (max-height: 460px) {
+      .cargo-piece-btn { width: 64px; height: 64px; border-radius: 20px; }
+      .cargo-piece-btn.cargo-apple { border-radius: 50%; }
+      .cargo-piece-btn svg { width: 48px; height: 48px; }
+      .cargo-again-btn { width: 66px; height: 58px; font-size: 32px; }
+      body.garage-mode-checkup .step-pill-btn { padding: 4px 8px; }
+    }
+    #step-pill-cargo { font-size: 18px; line-height: 1; }
+  `;
+  document.head.appendChild(cargoStyle);
+
+  const pickRow = cargoPanel.querySelector('#cargo-pick-row');
+  const doneRow = cargoPanel.querySelector('#cargo-done-row');
+  const pieceBtns = [...cargoPanel.querySelectorAll('.cargo-piece-btn')];
+
+  function saveCargo() {
+    if (ctx.saveCarBuild) ctx.saveCarBuild({ cargoLoaded: [...cargo.loaded] });
+  }
+
+  function syncCargoUI() {
+    pieceBtns.forEach((b) => b.classList.toggle('placed', cargo.loaded.has(b.dataset.cargo)));
+    const all = cargo.loaded.size === 3;
+    pickRow.style.display = all ? 'none' : 'flex';
+    doneRow.style.display = all ? 'flex' : 'none';
+    const pill = document.getElementById('step-pill-cargo');
+    if (pill) pill.classList.toggle('done', all);
+    // gentle hint on the next unplaced piece (left to right)
+    const next = CARGO_PIECES.find((c) => !cargo.loaded.has(c.id));
+    pieceBtns.forEach((b) => b.classList.toggle('next-hint', !!next && b.dataset.cargo === next.id && cargo.active));
+  }
+
+  function syncRackVisibility() {
+    if (!cargo.rack) return;
+    cargo.rack.visible = cargo.active || cargo.loaded.size > 0;
+    for (const c of CARGO_PIECES) {
+      const ring = cargo.rings[c.id];
+      if (ring) ring.visible = cargo.active && !cargo.loaded.has(c.id) && !(cargo.fly && cargo.fly.id === c.id);
+    }
+  }
+
+  function seatPiece(id) {
+    const piece = cargo.pieces[id];
+    const bay = cargo.bays[id];
+    if (!piece || !bay) return;
+    bay.add(piece);
+    piece.position.set(0, 0, 0);
+    piece.rotation.set(0, 0, 0);
+    piece.scale.setScalar(1);
+    piece.visible = true;
+  }
+
+  function makeRing(color) {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.2, 0.028, 10, 32),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+    g.position.y = 0.03;
+    return g;
+  }
+
+  Promise.all([
+    loadProp3('prop_cargo_rack'), loadProp3('prop_cargo_apple'), loadProp3('prop_cargo_gift'), loadProp3('prop_cargo_cone'),
+  ]).then(([rack, apple, gift, cone]) => {
+    if (!rack) return;
+    cargo.rack = rack;
+    rack.name = 'cargo_rack_mounted';
+    rack.position.set(0, 1.010, 1.085);
+    playerRig.root.add(rack);
+    const models = { apple, gift, cone };
+    const ringColors = { apple: 0xFF5252, gift: 0x7FE0C3, cone: 0xFF8A1F };
+    for (const c of CARGO_PIECES) {
+      const bay = rack.getObjectByName(c.bay);
+      cargo.bays[c.id] = bay;
+      const piece = models[c.id];
+      if (piece) { piece.name = 'cargo_piece_' + c.id; cargo.pieces[c.id] = piece; }
+      if (bay) {
+        const ring = makeRing(ringColors[c.id]);
+        bay.add(ring);
+        cargo.rings[c.id] = ring;
+        if (piece && cargo.loaded.has(c.id)) seatPiece(c.id);
+      }
+    }
+    cargo.ready = true;
+    syncRackVisibility();
+    syncCargoUI();
+  });
+
+  function cargoSparkle(id) {
+    const bay = cargo.bays[id];
+    if (!bay) return;
+    const p = bay.getWorldPosition(new THREE.Vector3());
+    if (ctx.spawnFairySparkle) for (let i = 0; i < 4; i++) ctx.spawnFairySparkle(new THREE.Vector3(p.x, p.y + 0.3, p.z));
+    if (ctx.spawnSplatter) {
+      _cv.copy(p).project(camera);
+      const sx = (_cv.x + 1) * 0.5 * window.innerWidth, sy = (1 - _cv.y) * 0.5 * window.innerHeight;
+      ctx.spawnSplatter(sx, sy, { apple: 0xFF5252, gift: 0xFF9ECF, cone: 0xFF8A1F }[id], 10);
+    }
+  }
+
+  function finishFlight() {
+    const f = cargo.fly;
+    if (!f) return;
+    cargo.fly = null;
+    seatPiece(f.id);
+    cargo.bounce[f.id] = 0;
+    cargoSparkle(f.id);
+    try { audio.playBubblePop(0.9); } catch {}
+    const n = cargo.loaded.size;
+    if (ctx.kidSay) ctx.kidSay(COUNT_WORDS[Math.min(3, n) - 1]);
+    if (n === 3 && !cargo.awarded) {
+      cargo.awarded = true;
+      try { audio.playLapChime(); audio.playStarChime(6); } catch {}
+      if (ctx.hopCar) ctx.hopCar(0.35);
+      if (ctx.onStationComplete) ctx.onStationComplete('cargo');
+    }
+    saveCargo();
+    syncCargoUI();
+    syncRackVisibility();
+    if (!cargo.fly && cargo.queue.length && cargo.active) {
+      const next = cargo.queue.shift();
+      loadCargoPiece(next);
+    }
+  }
+
+  function loadCargoPiece(id) {
+    if (!cargo.ready || !cargo.active) return false;
+    if (cargo.fly) {
+      // toddler tapped the next piece mid-flight: queue it instead of dropping the tap
+      if (!cargo.loaded.has(id) && cargo.pieces[id] && !cargo.queue.includes(id)) cargo.queue.push(id);
+      return false;
+    }
+    if (cargo.loaded.has(id) || !cargo.pieces[id] || !cargo.bays[id]) return false;
+    cargo.loaded.add(id);
+    const piece = cargo.pieces[id];
+    const bay = cargo.bays[id];
+    // start: just above the tapped button, projected into the world in front of the camera
+    const btn = pieceBtns.find((b) => b.dataset.cargo === id);
+    const r = btn ? btn.getBoundingClientRect() : null;
+    const sx = r ? r.left + r.width / 2 : window.innerWidth / 2;
+    const sy = r ? r.top : window.innerHeight * 0.85;
+    const ndc = new THREE.Vector3((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1, 0.5);
+    ndc.unproject(camera);
+    const dir = ndc.sub(camera.position).normalize();
+    const start = camera.position.clone().addScaledVector(dir, 3.2);
+    scene.add(piece);
+    piece.visible = true;
+    piece.position.copy(start);
+    piece.scale.setScalar(1.25);
+    const end = bay.getWorldPosition(new THREE.Vector3());
+    cargo.fly = { id, t: 0, dur: 0.85, start, piece };
+    syncCargoUI();
+    syncRackVisibility();
+    try { audio.playPopStamp(1.1); } catch {}
+    return true;
+  }
+
+  function cancelCargoMotion() {
+    cargo.queue.length = 0;
+    if (cargo.fly) finishFlight();
+    for (const id of cargo.loaded) {
+      const p = cargo.pieces[id];
+      if (p && cargo.bays[id] && p.parent !== cargo.bays[id]) seatPiece(id);
+    }
+    syncCargoUI();
+  }
+
+  function unloadCargo() {
+    cargo.queue.length = 0;
+    cancelCargoMotion();
+    for (const c of CARGO_PIECES) {
+      const piece = cargo.pieces[c.id];
+      if (piece && piece.parent) piece.parent.remove(piece);
+    }
+    cargo.loaded.clear();
+    cargo.awarded = false;
+    cargo.bounce = {};
+    saveCargo();
+    syncCargoUI();
+    syncRackVisibility();
+    try { audio.playPopStamp(0.9); } catch {}
+  }
+
+  function onCargoTab(tab, open = true) {
+    const nowActive = Boolean(open && tab === 'cargo');
+    if (cargo.active && !nowActive) cancelCargoMotion();
+    cargo.active = nowActive;
+    syncRackVisibility();
+    syncCargoUI();
+  }
+
+  function updateCargo(dt, time) {
+    if (!cargo.ready) return;
+    const nowMs = performance.now();
+    dt = cargo.lastMs ? Math.min(0.25, (nowMs - cargo.lastMs) / 1000) : dt;
+    cargo.lastMs = nowMs;
+    const f = cargo.fly;
+    if (f) {
+      f.t += dt;
+      const k = Math.min(1, f.t / f.dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const end = cargo.bays[f.id].getWorldPosition(new THREE.Vector3());
+      const p = f.start.clone().lerp(end, e);
+      p.y += Math.sin(k * Math.PI) * 1.6;
+      f.piece.position.copy(p);
+      f.piece.rotation.y = k * Math.PI * 2;
+      f.piece.scale.setScalar(1.25 - 0.25 * e);
+      if (k >= 1) finishFlight();
+    }
+    for (const id of Object.keys(cargo.bounce)) {
+      cargo.bounce[id] += dt;
+      const t = cargo.bounce[id] / 0.45;
+      const piece = cargo.pieces[id];
+      if (!piece) continue;
+      if (t >= 1) { piece.scale.setScalar(1); delete cargo.bounce[id]; continue; }
+      const s = Math.sin(t * Math.PI) * (1 - t);
+      piece.scale.set(1 + s * 0.25, 1 - s * 0.22, 1 + s * 0.25);
+    }
+    cargo.pulseT += dt;
+    for (const c of CARGO_PIECES) {
+      const ring = cargo.rings[c.id];
+      if (ring && ring.visible) {
+        const s = 1 + Math.sin(cargo.pulseT * 4.2) * 0.12;
+        ring.scale.setScalar(s);
+      }
+    }
+  }
+
+  function cargoCamera(desiredCam, desiredLook, { w, h, isLandMobile }) {
+    playerRig.root.updateMatrixWorld(true);
+    const portrait = w <= 680 && !isLandMobile;
+    const target = cargo.rack ? cargo.rack.getWorldPosition(new THREE.Vector3()) : playerRig.root.localToWorld(new THREE.Vector3(0, 1.0, 1.085));
+    target.y += 0.25;
+    // rear 3/4 view: behind the car (+Z local), slightly to one side
+    const dir = new THREE.Vector3(0.42, 0, 0.91).transformDirection(playerRig.root.matrixWorld).normalize();
+    const dist = isLandMobile ? 4.6 : (portrait ? 6.2 : 5.4);
+    desiredCam.copy(target).addScaledVector(dir, dist);
+    desiredCam.y = isLandMobile ? 3.0 : 3.4;
+    desiredLook.copy(target);
+    desiredLook.y -= isLandMobile ? 0.1 : 0.05;
+  }
+
+  pieceBtns.forEach((b) => b.addEventListener('click', () => {
+    try { audio.unlock(); } catch {}
+    loadCargoPiece(b.dataset.cargo);
+  }));
+  cargoPanel.querySelector('#btn-cargo-again').addEventListener('click', () => { try { audio.unlock(); } catch {} unloadCargo(); });
+  cargoPanel.querySelector('#btn-cargo-drive').addEventListener('click', () => {
+    try { audio.unlock(); audio.playPopStamp(1.15); } catch {}
+    if (ctx.drive) ctx.drive();
+  });
+  syncCargoUI();
+
   applyAudioPrefs();
   applyAgeBand();
   renderJar();
@@ -669,6 +1210,12 @@ export function createGarageWave3(ctx) {
   return {
     awardStar,
     openCrate,
+    update: (dt, time) => { updateCrate3D(dt, time); updateCargo(dt, time); },
+    crateCamera,
+    crateActive: () => crateOpen && crate3.shown,
+    cargoCamera,
+    onTab: (tab, open = true) => onCargoTab(tab, open),
+    cancelMotion: () => cancelCargoMotion(),
     onHonk,
     restoreRewards,
     syncPartyHornButton,
@@ -682,6 +1229,14 @@ export function createGarageWave3(ctx) {
       ringOffset: ring.style.strokeDashoffset,
       musicOn: audio.getMusicEnabled ? audio.getMusicEnabled() : null, sfxOn: audio.getSfxEnabled ? audio.getSfxEnabled() : null,
       bonusStar: !!(bonusStar && bonusStar.visible),
+      crate3d: crate3.shown, crateReady: crate3.ready,
+      lidX: crate3.lid ? +crate3.lid.rotation.x.toFixed(3) : null,
+      starY: crate3.star ? +crate3.star.position.y.toFixed(3) : null,
+      cargoReady: cargo.ready, cargoActive: cargo.active, cargoLoaded: [...cargo.loaded], cargoFlying: cargo.fly ? cargo.fly.id : null,
+      rackVisible: !!(cargo.rack && cargo.rack.visible),
+      rackPos: cargo.rack ? cargo.rack.position.toArray() : null,
+      pieces: Object.fromEntries(CARGO_PIECES.map((c) => { const p = cargo.pieces[c.id]; return [c.id, p ? { parent: p.parent ? p.parent.name : null, visible: p.visible, pos: p.position.toArray().map((v) => +v.toFixed(3)) } : null]; })),
+      bays: Object.fromEntries(CARGO_PIECES.map((c) => [c.id, cargo.bays[c.id] ? cargo.bays[c.id].position.toArray().map((v) => +v.toFixed(3)) : null])),
     }),
   };
 }
